@@ -7,408 +7,63 @@
 <title>Singing Bowls</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<style>
-  html, body { margin:0; height:100%; overflow:hidden; background:#0b0d1a; }
-  canvas {
-    display:block; width:100%; height:100%; cursor:pointer;
-    touch-action:none; user-select:none; -webkit-user-select:none;
-    -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
-  }
-  header {
-    position:fixed; top:0; left:0; right:0; pointer-events:none; text-align:center;
-    padding:calc(16px + env(safe-area-inset-top)) 16px 0;
-    color:#e9ddc4; font:300 14px/1.5 Georgia, serif;
-  }
-  h1 { margin:0 0 4px; font-weight:400; font-size:22px; letter-spacing:.18em; text-transform:uppercase; }
-  p { margin:0; opacity:.65; }
-  button {
-    position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%);
-    min-height:46px; padding:0 26px; border-radius:23px; cursor:pointer; white-space:nowrap;
-    color:#e9ddc4; background:#1d1b38; border:1px solid #8a7450; font:16px Georgia, serif;
-  }
-  button[aria-pressed="true"] { background:#8a6a3c; color:#fff7e6; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Singing Bowls</h1>
-  <p>Tap or press 1–7 to strike. Hold the rim and circle slowly to make it sing.</p>
-</header>
-<canvas aria-label="Seven singing bowls. Tap to strike, circle the rim to sustain."></canvas>
-<button type="button" id="melody" aria-pressed="false">Play random melody</button>
+<section id="main">
+  <header>
+    <h1>Singing Bowls</h1>
+    <p>Tap to strike. Hold and circle around a bowl to make it sing.</p>
+  </header>
+  <canvas aria-label="Your singing bowls"></canvas>
+  <footer>
+    <label>Volume <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"></label>
+    <div class="row">
+      <button type="button" id="melody" aria-pressed="false">Melody</button>
+      <button type="button" id="open-collection">Collection</button>
+      <button type="button" id="add-bowl">Add bowl</button>
+    </div>
+  </footer>
+</section>
 
-<script>
-"use strict";
+<section id="collection" hidden>
+  <header class="bar">
+    <button type="button" data-back>Back</button>
+    <h1>Collection</h1>
+    <button type="button" id="new-bowl">New</button>
+  </header>
+  <div class="split">
+    <div class="lists">
+      <h3>A day in the mountains</h3><div class="grid" id="stock-list"></div>
+      <h3>My bowls</h3><div class="grid" id="custom-list"></div>
+      <button type="button" id="restore">Restore original 7</button>
+    </div>
+    <aside>
+      <canvas id="detail-canvas" aria-label="Selected bowl"></canvas>
+      <div id="specs"></div>
+    </aside>
+  </div>
+</section>
 
-/* ---------- Bowls: low (large) to high (small) ---------- */
-const BOWLS = [
-  { note:"G3", freq:196.00, size:1.00, hue:28 },
-  { note:"A3", freq:220.00, size:0.95, hue:33 },
-  { note:"C4", freq:261.63, size:0.90, hue:38 },
-  { note:"D4", freq:293.66, size:0.85, hue:42 },
-  { note:"E4", freq:329.63, size:0.81, hue:36 },
-  { note:"G4", freq:392.00, size:0.76, hue:31 },
-  { note:"A4", freq:440.00, size:0.72, hue:44 },
-].map(b => ({ ...b, x:0, y:0, r:0, glow:0, energy:0, angle:null, rub:null, strikes:[] }));
+<section id="create" hidden>
+  <header class="bar">
+    <button type="button" data-back>Back</button>
+    <h1>Your bowl</h1>
+    <span></span>
+  </header>
+  <p id="readout" aria-live="polite"></p>
+  <canvas aria-label="Preview of your bowl. Tap to hear it."></canvas>
+  <form id="form">
+    <label>Name <input name="name" maxlength="24" autocomplete="off"></label>
+    <label>Size <input type="range" name="diameter" min="12" max="28" step="0.1"></label>
+    <label>Thickness <input type="range" name="thickness" min="2.5" max="6" step="0.05"></label>
+    <label>Metal <select name="metal"></select></label>
+    <label>Shimmer <input type="range" name="unevenness" min="0" max="1" step="0.01"></label>
+    <button class="primary">Save</button>
+  </form>
+</section>
 
-/* Overtones of a metal bowl: [pitch ratio, loudness, ring time (s), beat (Hz)] */
-const PARTIALS = [
-  [1.00, 1.00, 11,  0.7],
-  [2.76, 0.45, 7,   1.3],
-  [5.18, 0.18, 4,   2.1],
-  [8.16, 0.06, 2.2, 3.0],
-];
-
-/* ---------- Sound ---------- */
-let ac, master, reverb;
-
-function initAudio() {
-  if (!ac) {
-    // Lets iPhones play even with the silent switch on (newer iOS only)
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
-    ac = new (window.AudioContext || window.webkitAudioContext)();
-
-    const comp = ac.createDynamicsCompressor();
-    comp.connect(ac.destination);
-    master = ac.createGain();
-    master.gain.value = 0.55;
-    master.connect(comp);
-
-    // Room echo made from decaying noise, so no audio files are needed
-    const len = ac.sampleRate * 3.5;
-    const ir = ac.createBuffer(2, len, ac.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-    }
-    reverb = ac.createConvolver();
-    reverb.buffer = ir;
-    const wet = ac.createGain();
-    wet.gain.value = 0.3;
-    reverb.connect(wet).connect(comp);
-  }
-  if (ac.state !== "running") ac.resume();
-}
-
-function output(node) {
-  node.connect(master);
-  node.connect(reverb);
-}
-
-function osc(freq, dest) {
-  const o = ac.createOscillator();
-  o.frequency.value = freq;
-  o.connect(dest);
-  o.start();
-  return o;
-}
-
-function strike(b) {
-  const t = ac.currentTime;
-  const bus = ac.createGain();
-  output(bus);
-  const voice = { bus, oscs:[] };
-
-  for (const [ratio, level, ring, beat] of PARTIALS) {
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level * 0.16, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
-    g.connect(bus);
-    // Two slightly detuned tones give the slow "wah-wah" shimmer
-    for (const f of [b.freq * ratio - beat / 2, b.freq * ratio + beat / 2]) {
-      const o = osc(f, g);
-      o.stop(t + ring + 0.1);
-      voice.oscs.push(o);
-    }
-  }
-  voice.oscs[1].onended = () => {   // the longest-ringing pair has finished
-    bus.disconnect();
-    b.strikes = b.strikes.filter(v => v !== voice);
-  };
-
-  // Keep at most 3 overlapping strikes per bowl so fast tapping stays clean
-  b.strikes.push(voice);
-  if (b.strikes.length > 3) {
-    const old = b.strikes.shift();
-    old.bus.gain.setTargetAtTime(0, t, 0.05);
-    old.oscs.forEach(o => o.stop(t + 0.4));
-  }
-  b.glow = 1;
-  ripple(b, 1);
-}
-
-function startRub(b) {
-  const gain = ac.createGain();
-  gain.gain.value = 0;
-  output(gain);
-  const oscs = [];
-  PARTIALS.slice(0, 3).forEach(([ratio, level, , beat]) => {
-    const g = ac.createGain();
-    g.gain.value = level * (ratio === 1 ? 0.2 : 0.1);
-    g.connect(gain);
-    oscs.push(osc(b.freq * ratio - beat / 2, g), osc(b.freq * ratio + beat / 2, g));
-  });
-  b.rub = { gain, oscs };
-}
-
-function updateRub(b, dt) {
-  b.energy *= Math.exp(-dt / 2.2);        // fades slowly once you let go
-  if (!b.rub) return;
-  b.rub.gain.gain.setTargetAtTime(b.energy, ac.currentTime, 0.15);
-  if (b.energy < 0.002) {
-    const { gain, oscs } = b.rub;
-    oscs.forEach(o => o.stop(ac.currentTime + 0.5));
-    oscs[0].onended = () => gain.disconnect();
-    b.rub = null;
-    b.energy = 0;
-  }
-}
-
-/* ---------- Layout ---------- */
-const canvas = document.querySelector("canvas");
-const ctx = canvas.getContext("2d");
-let W, H;
-
-function layout() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = innerWidth; H = innerHeight;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const top = document.querySelector("header").offsetHeight + 8;
-  const areaH = H - top - 76;               // leave room for the button
-
-  // Try several row arrangements and keep the one giving the biggest bowls
-  const options = [[7], [4,3], [3,4], [2,3,2], [2,2,2,1]];
-  let best;
-  for (const rows of options) {
-    const r = Math.min(W / Math.max(...rows), areaH / rows.length) * 0.43;
-    if (!best || r > best.r) best = { rows, r };
-  }
-  const r = Math.min(best.r, 130);
-  const cellW = Math.min(W / Math.max(...best.rows), r / 0.4);
-  const cellH = Math.min(areaH / best.rows.length, r / 0.4);
-  const startY = top + (areaH - cellH * best.rows.length) / 2;
-
-  let i = 0;
-  best.rows.forEach((count, row) => {
-    for (let c = 0; c < count; c++, i++) {
-      const b = BOWLS[i];
-      b.x = W / 2 + (c - (count - 1) / 2) * cellW;
-      b.y = startY + (row + 0.5) * cellH;
-      b.r = r * b.size;
-    }
-  });
-}
-
-/* ---------- Touch and mouse ---------- */
-const pointers = new Map();
-
-const bowlAt = (x, y) => BOWLS.find(b => Math.hypot(x - b.x, y - b.y) <= b.r * 1.15);
-
-canvas.addEventListener("pointerdown", e => {
-  if (e.button > 0) return;
-  initAudio();
-  const b = bowlAt(e.clientX, e.clientY);
-  if (!b) return;
-  canvas.setPointerCapture(e.pointerId);
-  const dx = e.clientX - b.x, dy = e.clientY - b.y;
-  const onRim = Math.hypot(dx, dy) > b.r * 0.65;
-  if (!onRim) strike(b);                  // middle: strike immediately
-  pointers.set(e.pointerId, {
-    b, onRim, last:Math.atan2(dy, dx), turned:0, moved:0,
-    x:e.clientX, y:e.clientY, time:performance.now()
-  });
-});
-
-canvas.addEventListener("pointermove", e => {
-  const p = pointers.get(e.pointerId);
-  if (!p) return;
-  p.moved += Math.hypot(e.clientX - p.x, e.clientY - p.y);
-  p.x = e.clientX; p.y = e.clientY;
-  if (!p.onRim) return;
-
-  const dx = p.x - p.b.x, dy = p.y - p.b.y;
-  const dist = Math.hypot(dx, dy);
-  const a = Math.atan2(dy, dx);
-  const step = Math.atan2(Math.sin(a - p.last), Math.cos(a - p.last));
-  p.last = a;
-  if (dist < p.b.r * 0.5 || dist > p.b.r * 1.5) return;   // wandered off the rim
-
-  p.turned += Math.abs(step);
-  p.b.angle = a;
-  if (p.turned > 0.35) {
-    if (!p.b.rub) startRub(p.b);
-    p.b.energy = Math.min(0.9, p.b.energy + Math.min(Math.abs(step), 0.5) * 0.11);
-  }
-});
-
-function release(e) {
-  const p = pointers.get(e.pointerId);
-  if (!p) return;
-  pointers.delete(e.pointerId);
-  initAudio();                            // some phones only unlock sound on release
-  p.b.angle = null;
-  // A short tap on the rim is still a strike
-  if (e.type === "pointerup" && p.onRim && p.moved < 12 && performance.now() - p.time < 400) strike(p.b);
-}
-canvas.addEventListener("pointerup", release);
-canvas.addEventListener("pointercancel", release);
-canvas.addEventListener("contextmenu", e => e.preventDefault());
-
-/* ---------- Keyboard: keys 1-7 ---------- */
-addEventListener("keydown", e => {
-  const m = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
-  if (!m || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  initAudio();
-  strike(BOWLS[m[1] - 1]);
-});
-
-/* ---------- Random melody ---------- */
-const button = document.getElementById("melody");
-let melodyTimer = null, note = 0, notesLeft = 0;
-
-function playNext() {
-  // Mostly small steps up or down, so it sounds like a tune rather than noise
-  const steps = [-2, -1, -1, 1, 1, 2];
-  let next = note + steps[Math.floor(Math.random() * steps.length)];
-  if (next < 0 || next >= BOWLS.length) next = note - (next - note);
-  note = next;
-  strike(BOWLS[note]);
-
-  let wait = [900, 1300, 1300, 1900][Math.floor(Math.random() * 4)];
-  if (--notesLeft <= 0) {                   // short breath between phrases
-    notesLeft = 5 + Math.floor(Math.random() * 4);
-    wait += 2200;
-  }
-  melodyTimer = setTimeout(playNext, wait);
-}
-
-function setMelody(on) {
-  clearTimeout(melodyTimer);
-  melodyTimer = null;
-  button.setAttribute("aria-pressed", on);
-  button.textContent = on ? "Stop melody" : "Play random melody";
-  if (!on) return;
-  initAudio();
-  note = Math.floor(Math.random() * BOWLS.length);
-  notesLeft = 5 + Math.floor(Math.random() * 4);
-  playNext();
-}
-
-button.addEventListener("click", () => setMelody(melodyTimer === null));
-document.addEventListener("visibilitychange", () => { if (document.hidden) setMelody(false); });
-
-/* ---------- Offline support, needed once installed as an app ---------- */
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js");
-}
-
-/* ---------- Drawing ---------- */
-const hasKeyboard = matchMedia("(pointer: fine)").matches;
-const ripples = [];
-const ripple = (b, strength) => ripples.push({ b, age:0, strength });
-
-const stars = Array.from({ length:70 }, () => ({
-  x:Math.random(), y:Math.random(), s:Math.random() * 1.3 + 0.3, p:Math.random() * 6.28
-}));
-
-function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
-
-function drawBowl(b, time) {
-  const { x, y, r, hue } = b;
-  const light = Math.min(1, b.glow + b.energy);
-
-  const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 1.6);
-  halo.addColorStop(0, `hsla(${hue},90%,65%,${0.05 + light * 0.4})`);
-  halo.addColorStop(1, `hsla(${hue},90%,65%,0)`);
-  ctx.fillStyle = halo; circle(x, y, r * 1.6); ctx.fill();
-
-  // Outer rim
-  const rim = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
-  rim.addColorStop(0,    `hsl(${hue},65%,${70 + light * 10}%)`);
-  rim.addColorStop(0.5,  `hsl(${hue},55%,32%)`);
-  rim.addColorStop(1,    `hsl(${hue},60%,${52 + light * 15}%)`);
-  ctx.fillStyle = rim; circle(x, y, r); ctx.fill();
-
-  // Hollow inside
-  const inside = ctx.createRadialGradient(x + r * 0.2, y + r * 0.25, 0, x, y, r * 0.86);
-  inside.addColorStop(0, `hsl(${hue},55%,${32 + light * 25}%)`);
-  inside.addColorStop(1, `hsl(${hue},50%,11%)`);
-  ctx.fillStyle = inside; circle(x, y, r * 0.86); ctx.fill();
-
-  // Hammered rings, which wobble like water while the bowl sounds
-  ctx.lineWidth = 1;
-  for (const k of [0.66, 0.44]) {
-    ctx.strokeStyle = `hsla(${hue},80%,75%,${0.1 + light * 0.35})`;
-    ctx.beginPath();
-    for (let a = 0; a <= 6.3; a += 0.1) {
-      const rr = r * k + Math.sin(a * 8 + time * 7) * light * r * 0.018;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-    ctx.stroke();
-  }
-
-  // Wooden mallet tip following your finger
-  if (b.angle !== null) {
-    const mx = x + Math.cos(b.angle) * r * 0.95, my = y + Math.sin(b.angle) * r * 0.95;
-    ctx.fillStyle = "#b9845a"; circle(mx, my, r * 0.11); ctx.fill();
-  }
-
-  ctx.fillStyle = `rgba(245,232,205,${0.5 + light * 0.5})`;
-  ctx.font = `${Math.max(12, r * 0.2)}px Georgia, serif`;
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(b.note, x, y);
-  if (hasKeyboard) {
-    ctx.font = `${Math.max(10, r * 0.13)}px Georgia, serif`;
-    ctx.fillText(BOWLS.indexOf(b) + 1, x, y + r * 0.25);
-  }
-}
-
-let last = performance.now(), rippleClock = 0;
-
-function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.1);
-  last = now;
-  const time = now / 1000;
-
-  const sky = ctx.createRadialGradient(W / 2, H * 0.6, 0, W / 2, H * 0.6, Math.max(W, H) * 0.75);
-  sky.addColorStop(0, "#1d1b38");
-  sky.addColorStop(1, "#090b16");
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-
-  for (const s of stars) {
-    ctx.fillStyle = `rgba(233,221,196,${0.2 + 0.2 * Math.sin(time * 0.6 + s.p)})`;
-    circle(s.x * W, s.y * H, s.s); ctx.fill();
-  }
-
-  rippleClock += dt;
-  const emit = rippleClock > 0.7;
-  if (emit) rippleClock = 0;
-
-  for (const b of BOWLS) {
-    b.glow *= Math.exp(-dt / 2.5);
-    if (ac) updateRub(b, dt);
-    if (emit && b.energy > 0.06) ripple(b, b.energy);
-  }
-
-  ctx.lineWidth = 1.5;
-  for (let i = ripples.length - 1; i >= 0; i--) {
-    const p = ripples[i];
-    p.age += dt / 3;
-    if (p.age >= 1) { ripples.splice(i, 1); continue; }
-    ctx.strokeStyle = `hsla(${p.b.hue},85%,70%,${(1 - p.age) * 0.4 * p.strength})`;
-    circle(p.b.x, p.b.y, p.b.r * (1 + p.age * 1.8)); ctx.stroke();
-  }
-
-  BOWLS.forEach(b => drawBowl(b, time));
-  requestAnimationFrame(frame);
-}
-
-addEventListener("resize", layout);
-layout();
-requestAnimationFrame(frame);
-</script>
+<dialog id="dialog"></dialog>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

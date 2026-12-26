@@ -1,10 +1,26 @@
-// Always try the newest version first; use the saved copy when offline
-const CACHE = "singing-bowls";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+// Newest version first; saved copy when offline.
+// Raise VERSION with every release so old files are thrown away.
+const VERSION = 2;
+const PREFIX = "singing-bowls-v2-";
+const CACHE = PREFIX + VERSION;
+const FILES = ["./", "index.html", "style.css", "manifest.webmanifest",
+  ...["main", "ui", "stage", "draw", "melody", "audio", "store", "presets", "physics", "engine", "random"]
+    .map(n => `src/${n}.js`)];
+const ICONS = ["icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
+  e.waitUntil(caches.open(CACHE).then(async c => {
+    await c.addAll(FILES);
+    // a missing icon must not stop offline support
+    await Promise.all(ICONS.map(i => c.add(i).catch(() => {})));
+  }));
   self.skipWaiting();
+});
+
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", e => {
@@ -16,6 +32,6 @@ self.addEventListener("fetch", e => {
         caches.open(CACHE).then(c => c.put(e.request, copy));
       }
       return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch:true }))
+    }).catch(() => caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true })))
   );
 });
