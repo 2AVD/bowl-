@@ -1,19 +1,27 @@
 // The only place that creates the live audio context (the engine itself stays page-free).
 import { createEngine } from "./engine.js";
+import { settings } from "./settings.js";
 
-let context, engine, volume = 0.8;
+let context, engine;
 
 export function getEngine() {
   if (!context) {
     if (navigator.audioSession) navigator.audioSession.type = "playback";   // iPhone silent switch
-    context = new (window.AudioContext || window.webkitAudioContext)();
-    engine = createEngine(context, { seed: Date.now(), volume });
+    // A bigger buffer gives a slow phone more time, so it crackles less.
+    // The price is a slightly later sound after a tap.
+    const Context = window.AudioContext || window.webkitAudioContext;
+    context = new Context({ latencyHint: settings.smooth ? "playback" : "interactive" });
+    engine = createEngine(context, { seed: Date.now(), volume: settings.volume,
+      reverb: settings.echo, friction: settings.friction });
   }
   if (context.state !== "running") context.resume();
   return engine;
 }
 
-export function setVolume(value) {
-  volume = value;
-  engine?.setVolume(value);
+export const setVolume = value => engine?.setVolume(value);
+
+// Echo, friction and buffer are fixed when audio starts, so start it afresh
+export function restartAudio() {
+  context?.close();
+  context = engine = undefined;
 }

@@ -1,8 +1,8 @@
 // A canvas with playable bowls: layout, touch and animation.
 // Used by the main screen, the collection and the create screen.
-import { drawBowl, drawRipple, prepareCanvas, sizeOf } from "./draw.js";
+import { drawBowl, drawRipple, drawWaterline, prepareCanvas, sizeOf } from "./draw.js";
 
-export function createStage(canvas, getEngine, { keys = false } = {}) {
+export function createStage(canvas, getEngine, { keys = false, floating = false, inset = () => [0, 0] } = {}) {
   let items = [];                       // { bowl, x, y, r, energy, glow, mallet }
   const pointers = new Map();
   let ripples = [], rippleClock = 0;
@@ -10,7 +10,10 @@ export function createStage(canvas, getEngine, { keys = false } = {}) {
   let engine = null, last = performance.now();
   const audio = () => (engine = getEngine());
 
-  function layout(width, height) {
+  function layout(width, fullHeight) {
+    // the canvas may run under the header and buttons, so ripples can cross the whole screen
+    const [top, bottom] = inset();
+    const height = fullHeight - top - bottom;
     const n = items.length;
     let best = { r: 0 };
     for (let cols = 1; cols <= n; cols++) {
@@ -27,7 +30,7 @@ export function createStage(canvas, getEngine, { keys = false } = {}) {
       const row = Math.floor(i / best.cols);
       const inRow = Math.min(best.cols, n - row * best.cols);
       it.x = width / 2 + (i % best.cols - (inRow - 1) / 2) * cellW;
-      it.y = height / 2 + (row - (best.rows - 1) / 2) * cellH;
+      it.y = top + height / 2 + (row - (best.rows - 1) / 2) * cellH;
       it.r = r * sizeOf(it.bowl) / biggest;
     });
   }
@@ -86,9 +89,10 @@ export function createStage(canvas, getEngine, { keys = false } = {}) {
   canvas.addEventListener("contextmenu", e => e.preventDefault());
 
   function frame(now) {
+    requestAnimationFrame(frame);
+    if (!pointers.size && now - last < 30) return;    // half speed when untouched saves power
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    requestAnimationFrame(frame);
     if (!canvas.offsetParent) return;     // this screen is not showing
     const { ctx, width, height } = prepareCanvas(canvas);
     layout(width, height);
@@ -105,7 +109,10 @@ export function createStage(canvas, getEngine, { keys = false } = {}) {
         if (it.energy < 0.002) stopRubbing(it);
         else engine?.rub(it.bowl, it.energy, { touching: [...pointers.values()].some(p => p.it === it) });
       }
-      drawBowl(ctx, it.bowl, it, { light: Math.min(1, it.glow + it.energy), time: now / 1000,
+      // floating bowls drift a little; touch still uses the resting place
+      const at = floating ? { x: it.x + Math.sin(now / 2300 + i * 2) * 2, y: it.y + Math.sin(now / 1700 + i) * 3, r: it.r } : it;
+      if (floating) drawWaterline(ctx, at);
+      drawBowl(ctx, it.bowl, at, { light: Math.min(1, it.glow + it.energy), time: now / 1000,
         mallet: it.mallet, key: keys ? String(i + 1) : "" });
     });
   }

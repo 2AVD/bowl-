@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0d1a">
+<meta name="theme-color" content="#062630">
 <title>Singing Bowls</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="water" aria-hidden="true"></canvas>
 <section id="main">
   <header>
     <h1>Singing Bowls</h1>
@@ -22,6 +23,7 @@
       <button type="button" id="melody" aria-pressed="false">Melody</button>
       <button type="button" id="open-collection">Collection</button>
       <button type="button" id="add-bowl">Add bowl</button>
+      <button type="button" id="open-settings">Settings</button>
     </div>
   </footer>
 </section>
@@ -36,7 +38,7 @@
     <div class="lists">
       <h3>A day in the mountains</h3><div class="grid" id="stock-list"></div>
       <h3>My bowls</h3><div class="grid" id="custom-list"></div>
-      <button type="button" id="restore">Restore original 7</button>
+      <button type="button" id="restore">Restore starting 6</button>
     </div>
     <aside>
       <canvas id="detail-canvas" aria-label="Selected bowl"></canvas>
@@ -64,6 +66,22 @@
 </section>
 
 <dialog id="dialog"></dialog>
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Melody</h2>
+    <label>Pause <input type="range" name="pause" min="1.5" max="10" step="0.5"><output id="pause-value"></output></label>
+    <label>Length <select name="minutes">
+      <option value="1">1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option>
+      <option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option>
+      <option value="0">Until stopped</option></select></label>
+    <h2>Sound</h2>
+    <label><input type="checkbox" name="echo"> Room echo</label>
+    <label><input type="checkbox" name="friction"> Rubbing friction noise</label>
+    <label><input type="checkbox" name="smooth"> Smooth playback (less crackle)</label>
+    <p>Version 3</p>
+    <button class="primary">Done</button>
+  </form>
+</dialog>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

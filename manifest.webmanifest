@@ -1,13 +1,13 @@
 {
   "id": "./",
-  "description": "Seven singing bowls you can strike, rub and make your own.",
+  "description": "Singing bowls on water that you can strike, rub and make your own.",
   "name": "Singing Bowls",
   "short_name": "Singing Bowls",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0d1a",
-  "theme_color": "#0b0d1a",
+  "background_color": "#062630",
+  "theme_color": "#062630",
   "icons": [
     {
       "src": "icon-192.png",

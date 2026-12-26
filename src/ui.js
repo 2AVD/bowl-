@@ -4,7 +4,8 @@ import { METALS, pitchOf, centsOff, noteName, tuned } from "./physics.js";
 import { drawBowl, prepareCanvas, sizeOf } from "./draw.js";
 import { createStage } from "./stage.js";
 import { createMelody } from "./melody.js";
-import { getEngine, setVolume } from "./audio.js";
+import { getEngine, setVolume, restartAudio } from "./audio.js";
+import { settings, saveSettings } from "./settings.js";
 
 const $ = s => document.querySelector(s);
 const el = (tag, props = {}, ...children) => {
@@ -16,7 +17,8 @@ const button = (text, onclick, props = {}) => el("button", { type: "button", tex
 
 export function startUI() {
   const stages = {
-    main: createStage($("#main canvas"), getEngine, { keys: matchMedia("(pointer: fine)").matches }),
+    main: createStage($("#main canvas"), getEngine, { keys: matchMedia("(pointer: fine)").matches, floating: true,
+      inset: () => [$("#main header").offsetHeight, $("#main footer").offsetHeight] }),
     collection: createStage($("#detail-canvas"), getEngine),
     create: createStage($("#create canvas"), getEngine),
   };
@@ -24,12 +26,30 @@ export function startUI() {
 
   // Melody walks from low to high pitch, whatever order the bowls are placed in
   const byPitch = () => store.mainBowls().map((b, i) => [pitchOf(b), i]).sort((a, b) => a[0] - b[0]);
-  const melody = createMelody(() => stages.main.count, i => stages.main.strike(byPitch()[i][1]));
+  let clock = null, wakeLock = null;
+  const melody = createMelody(() => stages.main.count, i => stages.main.strike(byPitch()[i][1]),
+    () => settings.pause, () => setMelody(false));
+
+  // Keep the screen on while a melody plays, otherwise the phone locks and it stops
+  async function keepAwake(on) {
+    try {
+      if (on) wakeLock = await navigator.wakeLock?.request("screen");
+      else { await wakeLock?.release(); wakeLock = null; }
+    } catch { /* not available or refused: the melody still plays */ }
+  }
+
+  function melodyLabel() {
+    const s = melody.secondsLeft();
+    $("#melody").textContent = !melody.playing ? "Melody" :
+      s === null ? "Stop melody" : `Stop ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
 
   function setMelody(on) {
     melody.stop();
-    if (on) { getEngine(); melody.start(); }
-    $("#melody").textContent = on ? "Stop melody" : "Melody";
+    clearInterval(clock);
+    if (on) { getEngine(); melody.start(settings.minutes); clock = setInterval(melodyLabel, 500); }
+    keepAwake(on);
+    melodyLabel();
     $("#melody").setAttribute("aria-pressed", on);
   }
 
@@ -168,12 +188,35 @@ export function startUI() {
   $("#add-bowl").onclick = fresh;
   $("#new-bowl").onclick = fresh;
   $("#restore").onclick = async () => {
-    if (!await ask("Put the original 7 bowls back on the main screen?", [["Restore", true]])) return;
+    if (!await ask(`Put the starting ${store.START_COUNT} bowls back on the main screen?`, [["Restore", true]])) return;
     store.restoreStock();
     show("main");
   };
   document.querySelectorAll("[data-back]").forEach(b => (b.onclick = () => show("main")));
-  $("#volume").oninput = e => setVolume(+e.target.value);
+  $("#volume").value = settings.volume;
+  $("#volume").oninput = e => { saveSettings({ volume: +e.target.value }); setVolume(settings.volume); };
+
+  /* ---------- Settings ---------- */
+  const panel = $("#settings"), field = name => panel.querySelector(`[name=${name}]`);
+  const showPause = () => ($("#pause-value").textContent = `${(+field("pause").value).toFixed(1)} s`);
+  $("#open-settings").onclick = () => {
+    for (const name of ["echo", "friction", "smooth"]) field(name).checked = settings[name];
+    field("pause").value = settings.pause;
+    field("minutes").value = settings.minutes;
+    showPause();
+    panel.showModal();
+  };
+  field("pause").oninput = () => { showPause(); saveSettings({ pause: +field("pause").value }); };
+  field("minutes").onchange = () => {
+    saveSettings({ minutes: +field("minutes").value });
+    if (melody.playing) setMelody(true);
+  };
+  for (const name of ["echo", "friction", "smooth"]) field(name).onchange = () => {
+    saveSettings({ [name]: field(name).checked });
+    setMelody(false);
+    stages.main.release();
+    restartAudio();
+  };
 
   addEventListener("keydown", e => {
     const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);

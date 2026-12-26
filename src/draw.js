@@ -53,12 +53,28 @@ export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet =
   }
 }
 
-// Rings spreading out from a sounding bowl. age runs 0..1
+// Waves on the water around a sounding bowl: a light crest with a dark trough behind. age runs 0..1
 export function drawRipple(ctx, bowl, { x, y, r }, age, strength) {
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = `hsla(${bowl.hue},85%,70%,${(1 - age) * 0.4 * strength})`;
+  const radius = r * (1 + age * 2), fade = (1 - age) * strength;
+  for (const [offset, colour, alpha, width] of [[0, "190,240,240", 0.5, 2], [-7, "0,20,30", 0.45, 4]]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = `rgba(${colour},${alpha * fade})`;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(r, radius + offset), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// The shadow and the ring of water where a floating bowl meets the surface
+export function drawWaterline(ctx, { x, y, r }) {
+  const shadow = ctx.createRadialGradient(x, y + r * 0.22, r * 0.7, x, y + r * 0.22, r * 1.3);
+  shadow.addColorStop(0, "rgba(0,12,18,0.55)");
+  shadow.addColorStop(1, "rgba(0,12,18,0)");
+  ctx.fillStyle = shadow; circle(ctx, x, y + r * 0.22, r * 1.3);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(200,245,240,0.22)";
   ctx.beginPath();
-  ctx.arc(x, y, r * (1 + age * 1.8), 0, Math.PI * 2);
+  ctx.arc(x, y, r * 1.07, 0, Math.PI * 2);
   ctx.stroke();
 }
 

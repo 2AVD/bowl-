@@ -13,7 +13,7 @@ const RUB_GAIN = [0.22, 0.061, 0.016, 0];   // rubbing mostly wakes the low tone
 const TAU = 6.91;                          // ring time (60 dB) / TAU = decay constant
 const MAX_ENERGY = 1.5;                    // limit for repeated hits on one bowl
 
-export function createEngine(ctx, { seed = 1, reverb = true, volume = 0.8 } = {}) {
+export function createEngine(ctx, { seed = 1, reverb = true, friction: withFriction = true, volume = 0.8 } = {}) {
   const random = makeRandom(seed);
   const voices = new Map();
   let oscillatorCount = 0;
@@ -129,7 +129,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, volume = 0.8 } = {}
         s.env = env;
       });
     }
-    keepAlive(v, time + v.parts[0].mode.ring * 1.6);
+    keepAlive(v, time + v.parts[0].mode.ring * 1.15);
     malletTouch(v, time, cutoff, hardness, force);
   }
 
@@ -164,11 +164,11 @@ export function createEngine(ctx, { seed = 1, reverb = true, volume = 0.8 } = {}
       sides.forEach((s, side) =>
         s.rub.gain.setTargetAtTime(amount * RUB_GAIN[i] * (side ? 0.4 : 0.6), time, tau));
     });
-    if (amount > 0) keepAlive(v, time + v.parts[0].mode.ring * 1.6);
-    friction(v, touching ? amount : 0, time);
+    if (amount > 0) keepAlive(v, time + v.parts[0].mode.ring * 1.15);
+    if (withFriction) friction(v, touching ? amount : 0, time);
   }
 
-  // Quiet, narrow noise that wobbles: wood sliding on the rim
+  // Very quiet, narrow noise: wood sliding on the rim
   function friction(v, amount, t) {
     if (amount > 0 && !v.friction) {
       const source = ctx.createBufferSource();
@@ -186,7 +186,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, volume = 0.8 } = {}
       v.friction = { source, g };
     }
     if (!v.friction) return;
-    v.friction.g.gain.setTargetAtTime(amount * 0.03 * (0.7 + 0.6 * random()), t, 0.08);
+    v.friction.g.gain.setTargetAtTime(amount * 0.015, t, 0.15);   // steady: jumps sound like static
     if (amount <= 0) {
       v.friction.source.stop(t + 0.8);
       v.friction = null;
@@ -204,7 +204,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, volume = 0.8 } = {}
 }
 
 // A smooth, fairly short room echo built from filtered noise
-function roomImpulse(ctx, random, seconds = 2.2) {
+function roomImpulse(ctx, random, seconds = 1.7) {
   const length = Math.floor(ctx.sampleRate * seconds);
   const ir = ctx.createBuffer(2, length, ctx.sampleRate);
   const start = Math.floor(ctx.sampleRate * 0.015);

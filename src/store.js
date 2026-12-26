@@ -10,7 +10,9 @@ const HUES = { bronze: 32, copper: 16, brass: 46, "seven metals": 39, steel: 210
 const RENAMED = { g3: "mountain", a3: "river", c4: "hearth", d4: "meadow", e4: "wind", g4: "lark", a4: "star" };
 const KEY = "singing-bowls-v2";
 
-const stockMain = () => PRESETS.map(b => ({ id: b.id, tune: false }));
+// Star waits in the collection: six bowls sit nicely on a phone
+export const START_COUNT = 6;
+const stockMain = () => PRESETS.slice(0, START_COUNT).map(b => ({ id: b.id, tune: false }));
 let state = { custom: [], main: stockMain() };
 
 // Saved data can be old or damaged, so keep only what makes sense
