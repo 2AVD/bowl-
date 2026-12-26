@@ -1,9 +1,9 @@
 // Newest version first; saved copy when offline.
 // Raise VERSION with every release so old files are thrown away.
-const VERSION = 3;
+const VERSION = 4;
 const PREFIX = "singing-bowls-v2-";
 const CACHE = PREFIX + VERSION;
-const FILES = ["./", "index.html", "style.css", "manifest.webmanifest",
+const FILES = ["./", "index.html", "style.css", "manifest.webmanifest", "about.html", "privacy.html",
   ...["main", "ui", "stage", "draw", "melody", "audio", "store", "presets", "physics", "engine", "random", "settings", "water"]
     .map(n => `src/${n}.js`)];
 const ICONS = ["icon-192.png", "icon-512.png"];

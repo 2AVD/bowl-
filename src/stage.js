@@ -36,6 +36,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
   }
 
   function strikeItem(it, angle) {
+    it.auto = 0;
     audio().strike(it.bowl, { angle });
     it.glow = 1;
     ripple(it, 1);
@@ -44,6 +45,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
   function stopRubbing(it) {
     if (it.energy) engine?.rub(it.bowl, 0, { touching: false });
     it.energy = 0;
+    it.auto = 0;
   }
 
   const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -57,6 +59,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     if (!it || gap(it) > 1.3) return;
     canvas.setPointerCapture(e.pointerId);
     const angle = Math.atan2(y - it.y, x - it.x);
+    it.auto = 0;                          // your finger takes over from the melody
     const onRim = gap(it) > 0.5;
     if (!onRim) strikeItem(it, angle);
     pointers.set(e.pointerId, { it, onRim, last: angle, turned: 0, time: performance.now() });
@@ -104,10 +107,16 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     items.forEach((it, i) => {
       if (emit && it.energy > 0.06) ripple(it, it.energy);
       it.glow *= Math.exp(-dt / 2.5);
+      const circling = it.auto > 0;
+      if (circling) {                     // the melody circles the rim by itself
+        it.auto -= dt;
+        it.energy += (0.8 - it.energy) * Math.min(1, dt / 1.5);
+        it.mallet = it.auto > 0 ? (it.mallet ?? -Math.PI / 2) + dt * 2.6 : null;
+      }
       if (it.energy > 0) {
-        it.energy *= Math.exp(-dt / 2.2);
-        if (it.energy < 0.002) stopRubbing(it);
-        else engine?.rub(it.bowl, it.energy, { touching: [...pointers.values()].some(p => p.it === it) });
+        if (!circling) it.energy *= Math.exp(-dt / 2.2);
+        if (it.energy < 0.002 && !circling) stopRubbing(it);
+        else engine?.rub(it.bowl, it.energy, { touching: circling || [...pointers.values()].some(p => p.it === it) });
       }
       // floating bowls drift a little; touch still uses the resting place
       const at = floating ? { x: it.x + Math.sin(now / 2300 + i * 2) * 2, y: it.y + Math.sin(now / 1700 + i) * 3, r: it.r } : it;
@@ -123,9 +132,10 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     setBowls(bowls) {
       pointers.clear();
       const old = new Map(items.map(it => [it.bowl.id, it]));
-      items = bowls.map(bowl => ({ x: 0, y: 0, r: 0, energy: 0, glow: 0, ...old.get(bowl.id), bowl, mallet: null }));
+      items = bowls.map(bowl => ({ x: 0, y: 0, r: 0, energy: 0, glow: 0, auto: 0, ...old.get(bowl.id), bowl, mallet: null }));
       old.forEach((it, id) => { if (!bowls.some(b => b.id === id)) stopRubbing(it); });
     },
+    sing(index, seconds) { if (items[index]) { audio(); items[index].auto = seconds; } },
     strike(index) { if (items[index]) strikeItem(items[index], -0.8); },
     release() { pointers.clear(); items.forEach(it => { it.mallet = null; stopRubbing(it); }); },
     get count() { return items.length; },

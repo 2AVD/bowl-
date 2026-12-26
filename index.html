@@ -13,6 +13,7 @@
 <canvas id="water" aria-hidden="true"></canvas>
 <section id="main">
   <header>
+    <a class="info" href="about.html" aria-label="About the bowls and this app">?</a>
     <h1>Singing Bowls</h1>
     <p>Tap to strike. Hold and circle around a bowl to make it sing.</p>
   </header>
@@ -74,11 +75,15 @@
       <option value="1">1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option>
       <option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option>
       <option value="0">Until stopped</option></select></label>
+    <label>Plays <select name="style">
+      <option value="tap">Taps</option><option value="circle">Circling</option><option value="mix">Both, mixed</option></select></label>
+    <h2>Look</h2>
+    <label><input type="checkbox" name="moving"> Moving water</label>
     <h2>Sound</h2>
     <label><input type="checkbox" name="echo"> Room echo</label>
     <label><input type="checkbox" name="friction"> Rubbing friction noise</label>
     <label><input type="checkbox" name="smooth"> Smooth playback (less crackle)</label>
-    <p>Version 3</p>
+    <p>Version 4 · <a href="about.html">About the bowls and this app</a></p>
     <button class="primary">Done</button>
   </form>
 </dialog>

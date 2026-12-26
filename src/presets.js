@@ -10,7 +10,7 @@ export const PRESETS = [
   bowl("river", "River", 22.5, 4.725, "copper", 0.55,
     "First light finds the water. Thick copper, warm and always moving."),
   bowl("hearth", "Hearth", 21, 4.709, "seven metals", 0.35,
-    "A fire is lit and tea is poured. Old makers spoke of blending seven metals."),
+    "A fire is lit and tea is poured. Sellers often tell of a blend of seven metals."),
   bowl("meadow", "Meadow", 17, 4.272, "brass", 0.3,
     "Late morning in the grass. Golden brass, open and easy."),
   bowl("wind", "Wind", 18, 5.359, "bronze", 0.6,

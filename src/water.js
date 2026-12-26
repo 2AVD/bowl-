@@ -1,8 +1,7 @@
 // The water behind everything: slowly moving light, as seen on the floor of a pool.
 // Drawn very small and stretched by the browser, so it costs a phone almost nothing.
-export function startWater(canvas) {
+export function startWater(canvas, moving) {
   const ctx = canvas.getContext("2d");
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let image, last = 0;
 
   function resize() {
@@ -32,11 +31,12 @@ export function startWater(canvas) {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (now - last < 66) return;            // 15 pictures a second is enough for slow water
+    if (!moving || now - last < 66) return;            // 15 pictures a second is enough for slow water
     last = now;
     draw(now);
   }
   addEventListener("resize", resize);
   resize();
-  if (!still) requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
+  return { setMoving: on => (moving = on) };
 }

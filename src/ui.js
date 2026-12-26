@@ -15,7 +15,7 @@ const el = (tag, props = {}, ...children) => {
 };
 const button = (text, onclick, props = {}) => el("button", { type: "button", textContent: text, onclick, ...props });
 
-export function startUI() {
+export function startUI(water) {
   const stages = {
     main: createStage($("#main canvas"), getEngine, { keys: matchMedia("(pointer: fine)").matches, floating: true,
       inset: () => [$("#main header").offsetHeight, $("#main footer").offsetHeight] }),
@@ -27,8 +27,11 @@ export function startUI() {
   // Melody walks from low to high pitch, whatever order the bowls are placed in
   const byPitch = () => store.mainBowls().map((b, i) => [pitchOf(b), i]).sort((a, b) => a[0] - b[0]);
   let clock = null, wakeLock = null;
-  const melody = createMelody(() => stages.main.count, i => stages.main.strike(byPitch()[i][1]),
-    () => settings.pause, () => setMelody(false));
+  const melody = createMelody(() => stages.main.count, (i, hold) => {
+      const index = byPitch()[i][1];
+      if (hold) stages.main.sing(index, hold);
+      else stages.main.strike(index);
+    }, () => settings.pause, () => settings.style, () => setMelody(false));
 
   // Keep the screen on while a melody plays, otherwise the phone locks and it stops
   async function keepAwake(on) {
@@ -45,6 +48,7 @@ export function startUI() {
   }
 
   function setMelody(on) {
+    if (melody.playing && !on) stages.main.release();   // stop a circling bowl too
     melody.stop();
     clearInterval(clock);
     if (on) { getEngine(); melody.start(settings.minutes); clock = setInterval(melodyLabel, 500); }
@@ -203,10 +207,17 @@ export function startUI() {
     for (const name of ["echo", "friction", "smooth"]) field(name).checked = settings[name];
     field("pause").value = settings.pause;
     field("minutes").value = settings.minutes;
+    field("style").value = settings.style;
+    field("moving").checked = settings.moving;
     showPause();
     panel.showModal();
   };
   field("pause").oninput = () => { showPause(); saveSettings({ pause: +field("pause").value }); };
+  field("style").onchange = () => saveSettings({ style: field("style").value });
+  field("moving").onchange = () => {
+    saveSettings({ moving: field("moving").checked });
+    water.setMoving(settings.moving);
+  };
   field("minutes").onchange = () => {
     saveSettings({ minutes: +field("minutes").value });
     if (melody.playing) setMelody(true);
