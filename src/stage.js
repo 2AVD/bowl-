@@ -36,7 +36,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
   }
 
   function strikeItem(it, angle) {
-    it.auto = 0;
+    it.auto = null;
     audio().strike(it.bowl, { angle });
     it.glow = 1;
     ripple(it, 1);
@@ -45,7 +45,6 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
   function stopRubbing(it) {
     if (it.energy) engine?.rub(it.bowl, 0, { touching: false });
     it.energy = 0;
-    it.auto = 0;
   }
 
   const local = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -59,7 +58,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     if (!it || gap(it) > 1.3) return;
     canvas.setPointerCapture(e.pointerId);
     const angle = Math.atan2(y - it.y, x - it.x);
-    it.auto = 0;                          // your finger takes over from the melody
+    it.auto = null;                       // your finger takes over the picture
     const onRim = gap(it) > 0.5;
     if (!onRim) strikeItem(it, angle);
     pointers.set(e.pointerId, { it, onRim, last: angle, turned: 0, time: performance.now() });
@@ -96,7 +95,11 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     if (!pointers.size && now - last < 30) return;    // half speed when untouched saves power
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    if (!canvas.offsetParent) return;     // this screen is not showing
+    if (!canvas.offsetParent) {           // this screen is not showing: don't pile up rings
+      ripples = [];
+      items.forEach(it => (it.glow = 0));
+      return;
+    }
     const { ctx, width, height } = prepareCanvas(canvas);
     layout(width, height);
     rippleClock += dt;
@@ -105,24 +108,27 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     ripples = ripples.filter(p => (p.age += dt / 3) < 1 && items.includes(p.it));
     ripples.forEach(p => drawRipple(ctx, p.it.bowl, p.it, p.age, p.strength));
     items.forEach((it, i) => {
-      if (emit && it.energy > 0.06) ripple(it, it.energy);
+      
       it.glow *= Math.exp(-dt / 2.5);
-      const circling = it.auto > 0;
-      if (circling) {                     // the melody circles the rim by itself
-        it.auto -= dt;
-        it.energy += (0.8 - it.energy) * Math.min(1, dt / 1.5);
-        it.mallet = it.auto > 0 ? (it.mallet ?? -Math.PI / 2) + dt * 2.6 : null;
-      }
       if (it.energy > 0) {
-        if (!circling) it.energy *= Math.exp(-dt / 2.2);
-        if (it.energy < 0.002 && !circling) stopRubbing(it);
-        else engine?.rub(it.bowl, it.energy, { touching: circling || [...pointers.values()].some(p => p.it === it) });
+        it.energy *= Math.exp(-dt / 2.2);
+        if (it.energy < 0.002) stopRubbing(it);
+        else engine?.rub(it.bowl, it.energy, { touching: [...pointers.values()].some(p => p.it === it) });
+      }
+      // the melody's circling: picture only, the sound is already scheduled
+      let glow = 0, mallet = it.mallet;
+      if (it.auto) {
+        const t = (now - it.auto.start) / 1000, over = t - it.auto.seconds;
+        glow = 0.8 * Math.min(1, t / 1.5) * (over > 0 ? Math.exp(-over / 2.2) : 1);
+        if (over < 0) mallet = -Math.PI / 2 + t * 2.6;
+        if (over > 8) it.auto = null;
       }
       // floating bowls drift a little; touch still uses the resting place
       const at = floating ? { x: it.x + Math.sin(now / 2300 + i * 2) * 2, y: it.y + Math.sin(now / 1700 + i) * 3, r: it.r } : it;
       if (floating) drawWaterline(ctx, at);
-      drawBowl(ctx, it.bowl, at, { light: Math.min(1, it.glow + it.energy), time: now / 1000,
-        mallet: it.mallet, key: keys ? String(i + 1) : "" });
+      if (emit && Math.max(it.energy, glow) > 0.06) ripple(it, Math.max(it.energy, glow));
+      drawBowl(ctx, it.bowl, at, { light: Math.min(1, it.glow + it.energy + glow), time: now / 1000,
+        mallet, key: keys ? String(i + 1) : "" });
     });
   }
   requestAnimationFrame(frame);
@@ -132,11 +138,17 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     setBowls(bowls) {
       pointers.clear();
       const old = new Map(items.map(it => [it.bowl.id, it]));
-      items = bowls.map(bowl => ({ x: 0, y: 0, r: 0, energy: 0, glow: 0, auto: 0, ...old.get(bowl.id), bowl, mallet: null }));
+      items = bowls.map(bowl => ({ x: 0, y: 0, r: 0, energy: 0, glow: 0, auto: null, ...old.get(bowl.id), bowl, mallet: null }));
       old.forEach((it, id) => { if (!bowls.some(b => b.id === id)) stopRubbing(it); });
     },
-    sing(index, seconds) { if (items[index]) { audio(); items[index].auto = seconds; } },
-    strike(index) { if (items[index]) strikeItem(items[index], -0.8); },
+    // show a hit or a circle that was started elsewhere
+    animate(id, seconds) {
+      const it = items.find(it => it.bowl.id === id);
+      if (!it || document.hidden) return;
+      if (seconds) it.auto = { start: performance.now(), seconds };
+      else { it.auto = null; it.glow = 1; ripple(it, 1); }
+    },
+    stopAnimation() { items.forEach(it => (it.auto = null)); },
     release() { pointers.clear(); items.forEach(it => { it.mallet = null; stopRubbing(it); }); },
     get count() { return items.length; },
   };

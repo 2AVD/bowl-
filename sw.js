@@ -1,6 +1,6 @@
 // Newest version first; saved copy when offline.
 // Raise VERSION with every release so old files are thrown away.
-const VERSION = 4;
+const VERSION = 5;
 const PREFIX = "singing-bowls-v2-";
 const CACHE = PREFIX + VERSION;
 const FILES = ["./", "index.html", "style.css", "manifest.webmanifest", "about.html", "privacy.html",

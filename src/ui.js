@@ -24,14 +24,17 @@ export function startUI(water) {
   };
   let screen = "main", selected = null, draft = null;
 
-  // Melody walks from low to high pitch, whatever order the bowls are placed in
-  const byPitch = () => store.mainBowls().map((b, i) => [pitchOf(b), i]).sort((a, b) => a[0] - b[0]);
-  let clock = null, wakeLock = null;
-  const melody = createMelody(() => stages.main.count, (i, hold) => {
-      const index = byPitch()[i][1];
-      if (hold) stages.main.sing(index, hold);
-      else stages.main.strike(index);
-    }, () => settings.pause, () => settings.style, () => setMelody(false));
+  // The melody keeps playing on every screen and in background tabs, so it talks to the
+  // sound engine directly. It walks from low to high pitch, wherever the bowls are placed.
+  const byPitch = () => store.mainBowls().sort((a, b) => pitchOf(a) - pitchOf(b));
+  let clock = null, wakeLock = null, singing = null;
+  const melody = createMelody(() => store.mainBowls().length, (i, hold) => {
+    const bowls = byPitch();
+    const bowl = bowls[Math.min(i, bowls.length - 1)];
+    if (hold) { getEngine().sing(bowl, hold); singing = bowl; }
+    else getEngine().strike(bowl);
+    stages.main.animate(bowl.id, hold);
+  }, () => settings.pause, () => settings.style, () => setMelody(false));
 
   // Keep the screen on while a melody plays, otherwise the phone locks and it stops
   async function keepAwake(on) {
@@ -48,7 +51,7 @@ export function startUI(water) {
   }
 
   function setMelody(on) {
-    if (melody.playing && !on) stages.main.release();   // stop a circling bowl too
+    if (!on && singing) { getEngine().release(singing); stages.main.stopAnimation(); singing = null; }
     melody.stop();
     clearInterval(clock);
     if (on) { getEngine(); melody.start(settings.minutes); clock = setInterval(melodyLabel, 500); }
@@ -58,10 +61,9 @@ export function startUI(water) {
   }
 
   function show(name) {
-    stages[screen].release();
-    setMelody(false);
+    stages[screen]?.release();
     screen = name;
-    for (const id of ["main", "collection", "create"]) $(`#${id}`).hidden = id !== name;
+    for (const id of ["main", "collection", "create", "about"]) $(`#${id}`).hidden = id !== name;
     if (name === "main") stages.main.setBowls(store.mainBowls());
     if (name === "collection") renderCollection();
   }
@@ -186,6 +188,13 @@ export function startUI(water) {
   });
 
   /* ---------- Buttons and keys ---------- */
+  document.querySelectorAll("[data-about]").forEach(a => (a.onclick = e => {
+    e.preventDefault();
+    $("#settings").close();
+    const frame = $("#about iframe");
+    frame.src = "about.html";
+    show("about");
+  }));
   $("#melody").onclick = () => setMelody(!melody.playing);
   $("#open-collection").onclick = () => show("collection");
   const fresh = () => edit({ name: "My bowl", diameter: 19, thickness: 4.2, metal: "bronze", unevenness: 0.35 });
@@ -226,6 +235,7 @@ export function startUI(water) {
     saveSettings({ [name]: field(name).checked });
     setMelody(false);
     stages.main.release();
+    singing = null;
     restartAudio();
   };
 
@@ -235,7 +245,8 @@ export function startUI(water) {
       stages.main.strike(m[1] - 1);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { setMelody(false); stages[screen].release(); }
+    if (document.hidden) stages[screen]?.release();       // lift your finger; the melody plays on
+    else if (melody.playing) keepAwake(true);             // the screen lock is dropped when hidden
   });
 
   show("main");

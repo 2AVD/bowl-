@@ -13,7 +13,7 @@
 <canvas id="water" aria-hidden="true"></canvas>
 <section id="main">
   <header>
-    <a class="info" href="about.html" aria-label="About the bowls and this app">?</a>
+    <a class="info" href="about.html" data-about aria-label="About the bowls and this app">?</a>
     <h1>Singing Bowls</h1>
     <p>Tap to strike. Hold and circle around a bowl to make it sing.</p>
   </header>
@@ -66,6 +66,11 @@
   </form>
 </section>
 
+<section id="about" hidden>
+  <header class="bar"><button type="button" data-back>Back</button><h1>About</h1><span></span></header>
+  <iframe title="About the bowls and this app"></iframe>
+</section>
+
 <dialog id="dialog"></dialog>
 <dialog id="settings">
   <form method="dialog">
@@ -83,7 +88,7 @@
     <label><input type="checkbox" name="echo"> Room echo</label>
     <label><input type="checkbox" name="friction"> Rubbing friction noise</label>
     <label><input type="checkbox" name="smooth"> Smooth playback (less crackle)</label>
-    <p>Version 4 · <a href="about.html">About the bowls and this app</a></p>
+    <p>Version 5 · <a href="about.html" data-about>About the bowls and this app</a></p>
     <button class="primary">Done</button>
   </form>
 </dialog>

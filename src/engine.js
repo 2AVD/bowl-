@@ -86,6 +86,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, friction: withFrict
       s.osc.stop(t + 0.2);
     }
     v.friction?.source.stop(t + 0.2);
+    v.singing?.source.stop(t + 0.2);
     v.friction = null;
     v.end = t;
   }
@@ -193,9 +194,56 @@ export function createEngine(ctx, { seed = 1, reverb = true, friction: withFrict
     }
   }
 
+  // A whole circling gesture, scheduled in advance on the audio clock. Unlike rub(), it needs
+  // no calls from the page while it plays, so it keeps going when the tab is in the background.
+  function sing(bowl, seconds, { time = ctx.currentTime, amount = 0.8 } = {}) {
+    const v = voiceFor(bowl, time);
+    const end = time + seconds;
+    v.parts.forEach(({ mode, sides }, i) => sides.forEach((s, side) => {
+      s.rub.gain.setTargetAtTime(amount * RUB_GAIN[i] * (side ? 0.4 : 0.6), time, 0.9 + 0.4 * i);
+      s.rub.gain.setTargetAtTime(0, end, mode.ring / TAU);
+    }));
+    keepAlive(v, end + v.parts[0].mode.ring * 1.15);
+    if (!withFriction) return;
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = v.parts[1].mode.pair[0];
+    filter.Q.value = 6;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(amount * 0.015, time, 0.6);
+    g.gain.setTargetAtTime(0, end, 0.15);
+    source.connect(filter).connect(g).connect(input);
+    source.start(time, random() * 0.8);
+    source.stop(end + 1);
+    source.onended = () => g.disconnect();
+    v.singing = { source, g };
+  }
+
+  // Lift the mallet early: cancels the rest of a scheduled circle
+  function release(bowl, { time = ctx.currentTime } = {}) {
+    const v = voices.get(bowl.id);
+    if (!v || time >= v.end) return;
+    v.parts.forEach(({ mode, sides }) => sides.forEach(s => {
+      s.rub.gain.cancelScheduledValues(time);
+      s.rub.gain.setTargetAtTime(0, time, mode.ring / TAU);
+    }));
+    if (v.singing) {
+      v.singing.g.gain.cancelScheduledValues(time);
+      v.singing.g.gain.setTargetAtTime(0, time, 0.15);
+      v.singing.source.stop(time + 1);
+      v.singing = null;
+    }
+  }
+
   return {
     strike,
     rub,
+    sing,
+    release,
     // Smooth change, so moving the slider never clicks
     setVolume: value => master.gain.setTargetAtTime(value, ctx.currentTime, 0.05),
     silence: (time = ctx.currentTime) => { voices.forEach(v => stopVoice(v, time)); voices.clear(); },

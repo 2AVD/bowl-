@@ -3,13 +3,16 @@
 
 export const METALS = {
   // pitch: Hz constant in  pitch = constant * thickness(mm) / diameter(cm)^2
+  //        (follows the speed of sound in the metal, relative to bronze)
   // ring:  how long it sounds compared with bronze
   // shine: how strong the high tones are compared with bronze
-  bronze: { pitch: 23700, ring: 1.0,  shine: 1.0 },
-  brass:  { pitch: 22300, ring: 0.75, shine: 1.15 },
-  copper: { pitch: 21000, ring: 0.8,  shine: 0.7 },
-  "seven metals": { pitch: 24500, ring: 1.1, shine: 1.1 },
-  steel:  { pitch: 26500, ring: 0.6,  shine: 1.3 },
+  // high:  below 1 = high tones die away even faster (soft metals)
+  // These are tuned by ear and rough figures, not measurements of real bowls.
+  bronze: { pitch: 23700, ring: 1.0,  shine: 1.0,  high: 1.0 },
+  brass:  { pitch: 23300, ring: 0.75, shine: 1.15, high: 0.95 },
+  copper: { pitch: 24500, ring: 0.55, shine: 0.55, high: 0.8 },
+  "seven metals": { pitch: 24500, ring: 1.1, shine: 1.1, high: 1.0 },   // an invented blend
+  steel:  { pitch: 35300, ring: 0.6,  shine: 1.3,  high: 1.0 },
 };
 
 // ratio: pitch compared with the lowest tone. order: ripples around the rim.
@@ -29,14 +32,18 @@ export function modesFor(bowl) {
   // Seconds to fade by 60 dB (to practically silent). Lower bowls ring longer.
   const ring = 24 * metal.ring * Math.pow(196 / base, 0.35);
   return SHAPE.map((s, i) => {
-    const freq = base * s.ratio;
+    // Hammering leaves each bowl with slightly different overtones. The same bowl always
+    // gets the same ones. The lowest tone is left alone, so the note stays exact.
+    const dent = Math.sin(bowl.diameter * 12.9898 + i * 78.233);
+    const freq = base * s.ratio * (1 + (i ? 0.04 * bowl.unevenness * dent : 0));
     // A real bowl is never perfectly round, so each tone is two tones very close together.
-    const beat = (0.15 + 1.6 * bowl.unevenness) * s.split;
+    // The shimmer is partly in proportion to pitch: calmer on big bowls, quicker on small ones.
+    const beat = (0.15 + 1.6 * bowl.unevenness) * s.split * (0.5 + base / 600);
     return {
       order: s.order,
       pair: [freq - beat / 2, freq + beat / 2],
       level: s.level * (i ? metal.shine : 1),
-      ring: ring * s.ring,
+      ring: ring * s.ring * Math.pow(metal.high, i),
     };
   }).filter(m => m.pair[1] < 9000);   // very high tones only add harshness
 }
