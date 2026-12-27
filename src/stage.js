@@ -63,7 +63,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     it.auto = null;                       // your finger takes over the picture
     const onRim = gap(it) > 0.5;
     if (!onRim) strikeItem(it, angle);
-    pointers.set(e.pointerId, { it, onRim, last: angle, turned: 0, time: performance.now() });
+    pointers.set(e.pointerId, { it, onRim, last: angle, turned: 0, swept: 0, speed: 0, still: 0, time: performance.now() });
   });
 
   canvas.addEventListener("pointermove", e => {
@@ -75,8 +75,8 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     p.last = a;
     if (Math.hypot(x - p.it.x, y - p.it.y) < p.it.r * 0.15) return;
     p.turned += step;
+    p.swept += Math.min(step, 1.5);       // collected here, turned into a speed once per frame
     p.it.mallet = a;
-    if (p.turned > 0.35) p.it.energy = Math.min(0.9, p.it.energy + Math.min(step, 0.5) * 0.11);
   });
 
   function release(e) {
@@ -91,6 +91,30 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+  // How fast the finger circles decides how strongly the bowl sings. Speeds are in radians
+  // per second: 6 is about one turn a second.
+  function rubbing(p, dt) {
+    p.speed += (p.swept / dt - p.speed) * Math.min(1, dt / 0.15);
+    p.swept = 0;
+    if (p.turned <= 0.35) return;         // not circling yet: this may still be a tap
+    const it = p.it;
+    if (p.speed < 0.8) {                  // resting on the rim
+      p.still += dt;
+      if (p.still > 0.3 && !p.damped) {
+        audio().damp(it.bowl);
+        it.energy = it.glow = 0;
+        it.auto = null;
+        p.damped = true;
+      }
+      return;
+    }
+    p.still = 0;
+    p.damped = false;
+    const target = 0.9 * Math.pow(Math.min(1, p.speed / 9), 0.9);
+    it.energy += (target - it.energy) * Math.min(1, dt / (target > it.energy ? 0.7 : 0.35));
+    audio().rub(it.bowl, it.energy);      // audio() also wakes sleeping sound
+  }
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -109,13 +133,14 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     if (emit) rippleClock = 0;
     ripples = ripples.filter(p => (p.age += dt / 3) < 1 && items.includes(p.it));
     ripples.forEach(p => drawRipple(ctx, p.it.bowl, p.it, p.age, p.strength));
+    pointers.forEach(p => rubbing(p, dt));
+    const held = new Set([...pointers.values()].filter(p => p.turned > 0.35).map(p => p.it));
     items.forEach((it, i) => {
-      
       it.glow *= Math.exp(-dt / 2.5);
-      if (it.energy > 0) {
+      if (it.energy > 0 && !held.has(it)) {       // mallet lifted: it rings on and slowly fades
         it.energy *= Math.exp(-dt / 2.2);
         if (it.energy < 0.002) stopRubbing(it);
-        else engine?.rub(it.bowl, it.energy, { touching: [...pointers.values()].some(p => p.it === it) });
+        else engine?.rub(it.bowl, it.energy, { touching: false });
       }
       // the melody's circling: picture only, the sound is already scheduled
       let glow = 0, mallet = it.mallet;

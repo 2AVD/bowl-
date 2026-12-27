@@ -160,13 +160,32 @@ export function createEngine(ctx, { seed = 1, reverb = true, friction: withFrict
     const rising = amount > v.rubLevel;
     v.rubLevel = amount;
     v.parts.forEach(({ mode, sides }, i) => {
-      // Swells slowly; once you let go it keeps ringing like a struck bowl
-      const tau = rising ? 0.9 + 0.4 * i : mode.ring / TAU;
+      // Swells gradually and follows a slowing mallet. Once you lift it, the bowl rings on.
+      const tau = rising ? 0.6 + 0.3 * i : touching ? 0.5 : mode.ring / TAU;
       sides.forEach((s, side) =>
         s.rub.gain.setTargetAtTime(amount * RUB_GAIN[i] * (side ? 0.4 : 0.6), time, tau));
     });
     if (amount > 0) keepAlive(v, time + v.parts[0].mode.ring * 1.15);
     if (withFriction) friction(v, touching ? amount : 0, time);
+  }
+
+  // A mallet held still against the rim soaks up the vibration, as on a real bowl
+  function damp(bowl, { time = ctx.currentTime } = {}) {
+    const v = voices.get(bowl.id);
+    if (!v || time >= v.end) return;
+    release(bowl, { time });                    // also ends a scheduled circle
+    const tau = 0.35;
+    for (const { sides } of v.parts) for (const s of sides) {
+      const now = levelAt(s.env, time);
+      s.hit.gain.cancelScheduledValues(time);
+      s.hit.gain.setValueAtTime(now, time);
+      s.hit.gain.setTargetAtTime(0, time, tau);
+      s.env = { t0: time, from: now, peak: now, attack: 0, tau };
+      s.rub.gain.cancelScheduledValues(time);
+      s.rub.gain.setTargetAtTime(0, time, tau);
+    }
+    v.rubLevel = 0;
+    if (withFriction) friction(v, 0, time);
   }
 
   // Very quiet, narrow noise: wood sliding on the rim
@@ -244,6 +263,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, friction: withFrict
     rub,
     sing,
     release,
+    damp,
     // Smooth change, so moving the slider never clicks
     setVolume: value => master.gain.setTargetAtTime(value, ctx.currentTime, 0.05),
     silence: (time = ctx.currentTime) => { voices.forEach(v => stopVoice(v, time)); voices.clear(); },
