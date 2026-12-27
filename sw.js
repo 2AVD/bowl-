@@ -1,18 +1,19 @@
 // Newest version first; saved copy when offline.
 // Raise VERSION with every release so old files are thrown away.
-const VERSION = 5;
+const VERSION = 6;
 const PREFIX = "singing-bowls-v2-";
 const CACHE = PREFIX + VERSION;
 const FILES = ["./", "index.html", "style.css", "manifest.webmanifest", "about.html", "privacy.html",
-  ...["main", "ui", "stage", "draw", "melody", "audio", "store", "presets", "physics", "engine", "random", "settings", "water"]
+  ...["main", "ui", "stage", "draw", "melody", "audio", "store", "presets", "physics", "engine", "random", "settings", "sets", "water"]
     .map(n => `src/${n}.js`)];
-const ICONS = ["icon-192.png", "icon-512.png"];
+// nice to have: a missing one must not stop offline support
+const EXTRAS = ["icon-192.png", "icon-512.png",
+  ...["newsreader", "figtree"].flatMap(f => [`fonts/${f}-latin.woff2`, `fonts/${f}-latin-ext.woff2`])];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
     await c.addAll(FILES);
-    // a missing icon must not stop offline support
-    await Promise.all(ICONS.map(i => c.add(i).catch(() => {})));
+    await Promise.all(EXTRAS.map(i => c.add(i).catch(() => {})));
   }));
   self.skipWaiting();
 });

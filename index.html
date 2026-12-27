@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#062630">
+<meta name="theme-color" content="#05222b">
 <title>Singing Bowls</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -11,37 +11,60 @@
 </head>
 <body>
 <canvas id="water" aria-hidden="true"></canvas>
+
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-sets" viewBox="0 0 24 24"><circle cx="8" cy="8" r="4.5"/><circle cx="17" cy="10" r="3.5"/><circle cx="10.500" cy="17" r="4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 5.500 8 12l6.500 6.500"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8v.1"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+</svg>
+
 <section id="main">
   <header>
-    <a class="info" href="about.html" data-about aria-label="About the bowls and this app">?</a>
-    <h1>Singing Bowls</h1>
-    <p>Tap to strike. Hold and circle around a bowl to make it sing.</p>
+    <div class="title">
+      <h1><button type="button" id="set-name" aria-label="Change set"><span></span><svg><use href="#i-down"/></svg></button></h1>
+      <p id="set-story"></p>
+    </div>
+    <a class="round" href="about.html" data-about aria-label="About the bowls and this app"><svg><use href="#i-info"/></svg></a>
   </header>
   <canvas aria-label="Your singing bowls"></canvas>
   <footer>
-    <label>Volume <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"></label>
-    <div class="row">
-      <button type="button" id="melody" aria-pressed="false">Melody</button>
-      <button type="button" id="open-collection">Collection</button>
-      <button type="button" id="add-bowl">Add bowl</button>
-      <button type="button" id="open-settings">Settings</button>
-    </div>
+    <p id="hint">Tap a bowl to strike it. Circle its rim to make it sing.</p>
+    <label id="volume-panel" class="glass" hidden>Volume <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"></label>
+    <nav class="dock glass">
+      <button type="button" id="open-collection"><svg><use href="#i-sets"/></svg><span>Collection</span></button>
+      <button type="button" id="add-bowl"><svg><use href="#i-plus"/></svg><span>New bowl</span></button>
+      <button type="button" id="melody" aria-pressed="false">
+        <i aria-hidden="true"></i><span>Melody</span></button>
+      <button type="button" id="open-volume" aria-expanded="false"><svg><use href="#i-volume"/></svg><span>Volume</span></button>
+      <button type="button" id="open-settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
+    </nav>
   </footer>
 </section>
 
 <section id="collection" hidden>
   <header class="bar">
-    <button type="button" data-back>Back</button>
+    <button type="button" class="round" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h1>Collection</h1>
-    <button type="button" id="new-bowl">New</button>
   </header>
-  <div class="split">
-    <div class="lists">
-      <h3>A day in the mountains</h3><div class="grid" id="stock-list"></div>
-      <h3>My bowls</h3><div class="grid" id="custom-list"></div>
-      <button type="button" id="restore">Restore starting 6</button>
+  <div class="segmented" role="group" aria-label="Show">
+    <button type="button" data-tab="sets" aria-pressed="true">Sets</button>
+    <button type="button" data-tab="bowls" aria-pressed="false">Bowls</button>
+  </div>
+  <div id="tab-sets" class="scroll">
+    <div id="set-list"></div>
+    <button type="button" id="save-set" class="wide">Save the bowls on the main screen as a set</button>
+  </div>
+  <div id="tab-bowls" class="split" hidden>
+    <div class="scroll">
+      <h2>Ready-made bowls</h2><div class="grid" id="stock-list"></div>
+      <h2>My bowls</h2><div class="grid" id="custom-list"></div>
+      <button type="button" id="new-bowl" class="wide">Make a new bowl</button>
     </div>
-    <aside>
+    <aside class="glass">
       <canvas id="detail-canvas" aria-label="Selected bowl"></canvas>
       <div id="specs"></div>
     </aside>
@@ -50,45 +73,55 @@
 
 <section id="create" hidden>
   <header class="bar">
-    <button type="button" data-back>Back</button>
-    <h1>Your bowl</h1>
-    <span></span>
+    <button type="button" class="round" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1>Shape a bowl</h1>
   </header>
-  <p id="readout" aria-live="polite"></p>
+  <p id="readout" aria-live="polite"><strong></strong><span></span></p>
   <canvas aria-label="Preview of your bowl. Tap to hear it."></canvas>
-  <form id="form">
-    <label>Name <input name="name" maxlength="24" autocomplete="off"></label>
+  <form id="form" class="glass">
+    <label>Name <input type="text" name="name" maxlength="24" autocomplete="off"></label>
     <label>Size <input type="range" name="diameter" min="12" max="28" step="0.1"></label>
-    <label>Thickness <input type="range" name="thickness" min="2.5" max="6" step="0.05"></label>
-    <label>Metal <select name="metal"></select></label>
+    <label>Wall <input type="range" name="thickness" min="2.5" max="6" step="0.05"></label>
     <label>Shimmer <input type="range" name="unevenness" min="0" max="1" step="0.01"></label>
-    <button class="primary">Save</button>
+    <fieldset class="chips" id="metals"><legend>Metal</legend></fieldset>
+    <button class="primary">Save bowl</button>
   </form>
 </section>
 
 <section id="about" hidden>
-  <header class="bar"><button type="button" data-back>Back</button><h1>About</h1><span></span></header>
+  <header class="bar">
+    <button type="button" class="round" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h1>About</h1>
+  </header>
   <iframe title="About the bowls and this app"></iframe>
 </section>
 
-<dialog id="dialog"></dialog>
-<dialog id="settings">
+<dialog id="dialog" class="sheet"></dialog>
+
+<dialog id="settings" class="sheet">
   <form method="dialog">
     <h2>Melody</h2>
     <label>Pause <input type="range" name="pause" min="1.5" max="10" step="0.5"><output id="pause-value"></output></label>
-    <label>Length <select name="minutes">
-      <option value="1">1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option>
-      <option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option>
-      <option value="0">Until stopped</option></select></label>
-    <label>Plays <select name="style">
-      <option value="tap">Taps</option><option value="circle">Circling</option><option value="mix">Both, mixed</option></select></label>
-    <h2>Look</h2>
-    <label><input type="checkbox" name="moving"> Moving water</label>
-    <h2>Sound</h2>
-    <label><input type="checkbox" name="echo"> Room echo</label>
-    <label><input type="checkbox" name="friction"> Rubbing friction noise</label>
-    <label><input type="checkbox" name="smooth"> Smooth playback (less crackle)</label>
-    <p>Version 5 · <a href="about.html" data-about>About the bowls and this app</a></p>
+    <fieldset class="segmented"><legend>Plays</legend>
+      <label><input type="radio" name="style" value="tap">Taps</label>
+      <label><input type="radio" name="style" value="circle">Circling</label>
+      <label><input type="radio" name="style" value="mix">Both</label>
+    </fieldset>
+    <fieldset class="chips"><legend>Length in minutes</legend>
+      <label><input type="radio" name="minutes" value="1">1</label>
+      <label><input type="radio" name="minutes" value="5">5</label>
+      <label><input type="radio" name="minutes" value="10">10</label>
+      <label><input type="radio" name="minutes" value="20">20</label>
+      <label><input type="radio" name="minutes" value="30">30</label>
+      <label><input type="radio" name="minutes" value="60">60</label>
+      <label><input type="radio" name="minutes" value="0">No end</label>
+    </fieldset>
+    <h2>Look and sound</h2>
+    <label class="switch">Moving water <input type="checkbox" name="moving"></label>
+    <label class="switch">Room echo <input type="checkbox" name="echo"></label>
+    <label class="switch">Rubbing friction noise <input type="checkbox" name="friction"></label>
+    <label class="switch">Smooth playback, less crackle <input type="checkbox" name="smooth"></label>
+    <p class="version">Version 6. <a href="about.html" data-about>About the bowls and this app</a></p>
     <button class="primary">Done</button>
   </form>
 </dialog>

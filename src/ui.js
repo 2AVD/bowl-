@@ -22,7 +22,7 @@ export function startUI(water) {
     collection: createStage($("#detail-canvas"), getEngine),
     create: createStage($("#create canvas"), getEngine),
   };
-  let screen = "main", selected = null, draft = null;
+  let screen = "main", selected = null, draft = null, tab = "sets";
 
   // The melody keeps playing on every screen and in background tabs, so it talks to the
   // sound engine directly. It walks from low to high pitch, wherever the bowls are placed.
@@ -46,8 +46,8 @@ export function startUI(water) {
 
   function melodyLabel() {
     const s = melody.secondsLeft();
-    $("#melody").textContent = !melody.playing ? "Melody" :
-      s === null ? "Stop melody" : `Stop ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    $("#melody span").textContent = !melody.playing ? "Melody" :
+      s === null ? "Stop" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
 
   function setMelody(on) {
@@ -64,18 +64,87 @@ export function startUI(water) {
     stages[screen]?.release();
     screen = name;
     for (const id of ["main", "collection", "create", "about"]) $(`#${id}`).hidden = id !== name;
-    if (name === "main") stages.main.setBowls(store.mainBowls());
+    if (name === "main") renderMain();
     if (name === "collection") renderCollection();
+  }
+
+  function renderMain() {
+    const set = store.activeSet();
+    $("#set-name span").textContent = set?.name ?? "My mix";
+    $("#set-story").textContent = set?.description ?? "Your own choice of bowls.";
+    $("#volume-panel").hidden = true;
+    $("#open-volume").setAttribute("aria-expanded", false);
+    stages.main.setBowls(store.mainBowls());
   }
 
   /* ---------- Collection ---------- */
   function renderCollection() {
+    document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === tab));
+    $("#tab-sets").hidden = tab !== "sets";
+    $("#tab-bowls").hidden = tab !== "bowls";
+    if (tab === "sets") { stages.collection.setBowls([]); renderSets(); }
+    else renderBowls();
+  }
+
+  function renderSets() {
+    const current = store.activeSet()?.id;
+    $("#set-list").replaceChildren(...store.sets().map(set => {
+      const canvas = el("canvas", { ariaHidden: "true" });
+      const inUse = set.id === current;
+      const actions = [button(inUse ? "On main screen" : "Use this set", () => { store.useSet(set.id); show("main"); },
+        { className: inUse ? "" : "primary" })];
+      if (!set.stock) actions.push(button("Delete", async () => {
+        if (await ask(`Delete the set “${set.name}”? Its bowls stay.`, [["Delete set", true]])) { store.deleteSet(set.id); renderSets(); }
+      }));
+      const card = el("article", { className: `set glass${inUse ? " current" : ""}` },
+        el("h3", { textContent: set.name }), el("p", { textContent: set.description }), canvas,
+        el("div", { className: "row" }, ...actions));
+      requestAnimationFrame(() => drawCluster(canvas, set.bowls));
+      return card;
+    }));
+    $("#save-set").disabled = !!current;       // already saved under a name
+  }
+
+  // the bowls of a set in a row, big to small as they really are
+  function drawCluster(canvas, bowls) {
+    const { ctx, width, height } = prepareCanvas(canvas);
+    const step = Math.min(height, width / bowls.length);
+    bowls.forEach((bowl, i) => drawBowl(ctx, bowl,
+      { x: step * (i + 0.5), y: height / 2, r: step * 0.38 * sizeOf(bowl) }, { label: false }));
+  }
+
+  // Asks for a short text; resolves with it, or "" on cancel
+  function askName(title, value) {
+    const dialog = $("#dialog");
+    return new Promise(resolve => {
+      const input = el("input", { type: "text", value, maxLength: 28, required: true, ariaLabel: title });
+      const form = el("form", { method: "dialog", className: "choices" }, input,
+        el("button", { className: "primary", value: "save", textContent: "Save set" }),
+        button("Cancel", () => dialog.close()));
+      dialog.returnValue = "";
+      dialog.replaceChildren(el("h2", { textContent: title }), form);
+      dialog.onclose = () => resolve(dialog.returnValue === "save" ? input.value.trim() : "");
+      dialog.showModal();
+      input.select();
+    });
+  }
+
+  async function saveCurrentSet() {
+    if (store.sets().filter(s => !s.stock).length >= store.MAX_SETS) {
+      ask(`You have ${store.MAX_SETS} sets already. Delete one first.`, []);
+      return;
+    }
+    const name = await askName("Name your set", "My set");
+    if (name && store.saveSet(name)) renderSets();
+  }
+
+  function renderBowls() {
     selected = store.find(selected)?.id ?? store.mainBowls()[0].id;
     const tile = bowl => {
       const canvas = el("canvas", { className: "thumb" });
-      const node = button("", () => { selected = bowl.id; renderCollection(); }, { className: "tile" });
+      const node = button("", () => { selected = bowl.id; renderBowls(); }, { className: "tile" });
       node.setAttribute("aria-pressed", bowl.id === selected);
-      node.append(canvas, el("span", { textContent: bowl.name }), el("small", { textContent: store.isOnMain(bowl.id) ? "on main" : "" }));
+      node.append(canvas, el("span", { textContent: bowl.name }), el("small", { textContent: store.isOnMain(bowl.id) ? "On main" : "" }));
       requestAnimationFrame(() => {
         const { ctx, width, height } = prepareCanvas(canvas);
         drawBowl(ctx, bowl, { x: width / 2, y: height / 2, r: width * 0.33 * sizeOf(bowl) }, { label: false });
@@ -93,7 +162,7 @@ export function startUI(water) {
     stages.collection.setBowls([bowl]);
     const off = centsOff(bowl);
     const rows = [
-      ["Note", bowl.note + (Math.abs(off) > 3 ? " (not quite in tune)" : "")],
+      ["Note", bowl.note + (Math.abs(off) > 3 ? ", off key" : "")],
       ["Pitch", `${pitchOf(bowl).toFixed(1)} Hz`],
       ["Diameter", `${bowl.diameter.toFixed(1)} cm`],
       ["Wall", `${bowl.thickness.toFixed(1)} mm`],
@@ -102,20 +171,20 @@ export function startUI(water) {
     ];
     const onMain = store.isOnMain(bowl.id);
     const actions = [onMain
-      ? button("Remove from main", () => { store.removeFromMain(bowl.id); renderCollection(); },
+      ? button("Remove from main", () => { store.removeFromMain(bowl.id); renderBowls(); },
           { disabled: store.mainBowls().length === 1 })
       : button("Add to main", () => addToMain(bowl), { className: "primary" })];
     if (store.isStock(bowl.id)) {
       actions.push(button("Copy and change", () => edit({ ...bowl, id: "", name: `My ${bowl.name}` })));
     } else {
       actions.push(button("Edit", () => edit(bowl)), button("Delete", async () => {
-        if (await ask(`Delete “${bowl.name}”?`, [["Delete", true]])) { store.deleteCustom(bowl.id); renderCollection(); }
+        if (await ask(`Delete “${bowl.name}”?`, [["Delete", true]])) { store.deleteCustom(bowl.id); renderBowls(); }
       }));
     }
     $("#specs").replaceChildren(
-      el("h2", { textContent: bowl.name }),
+      el("h3", { textContent: bowl.name }),
       el("p", { textContent: bowl.description }),
-      el("dl", {}, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })])),
+      el("dl", {}, ...rows.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v })))),
       el("div", { className: "row" }, ...actions));
   }
 
@@ -160,7 +229,7 @@ export function startUI(water) {
     }
     const { id = "", name, diameter, thickness, metal, unevenness } = bowl;
     draft = { id, name, diameter, thickness, metal, unevenness };
-    for (const key of Object.keys(draft)) if (key !== "id") $(`#form [name=${key}]`).value = draft[key];
+    for (const key of Object.keys(draft)) if (key !== "id") $("#form").elements[key].value = draft[key];
     show("create");
     updateDraft();
   }
@@ -173,17 +242,19 @@ export function startUI(water) {
     const preview = store.describe({ ...draft, id: draft.id || "draft" });
     stages.create.setBowls([preview]);
     const hz = pitchOf(preview);
-    $("#readout").textContent = `${preview.note} · ${hz.toFixed(0)} Hz` +
-      (hz < 150 ? " · very low, quiet on phone speakers" : "");
+    $("#readout strong").textContent = preview.note;
+    $("#readout span").textContent = `${hz.toFixed(0)} Hz` + (hz < 150 ? ", very low and quiet on phone speakers" : "");
   }
 
-  $("#form [name=metal]").replaceChildren(...Object.keys(METALS).map(m => el("option", { value: m, textContent: m })));
+  $("#metals").append(...Object.keys(METALS).map(m =>
+    el("label", {}, el("input", { type: "radio", name: "metal", value: m }), m[0].toUpperCase() + m.slice(1))));
   $("#form").addEventListener("input", updateDraft);
   $("#form").addEventListener("change", e => { if (e.target.name !== "name") stages.create.strike(0); });
   $("#form").addEventListener("submit", e => {
     e.preventDefault();
     const id = store.saveCustom({ ...draft, name: draft.name.trim() || "My bowl" });
     if (id) selected = id;
+    tab = "bowls";
     show("collection");
   });
 
@@ -197,39 +268,47 @@ export function startUI(water) {
   }));
   $("#melody").onclick = () => setMelody(!melody.playing);
   $("#open-collection").onclick = () => show("collection");
+  $("#set-name").onclick = () => { tab = "sets"; show("collection"); };
+  document.querySelectorAll("[data-tab]").forEach(b => (b.onclick = () => { tab = b.dataset.tab; renderCollection(); }));
+  $("#save-set").onclick = saveCurrentSet;
   const fresh = () => edit({ name: "My bowl", diameter: 19, thickness: 4.2, metal: "bronze", unevenness: 0.35 });
   $("#add-bowl").onclick = fresh;
   $("#new-bowl").onclick = fresh;
-  $("#restore").onclick = async () => {
-    if (!await ask(`Put the starting ${store.START_COUNT} bowls back on the main screen?`, [["Restore", true]])) return;
-    store.restoreStock();
-    show("main");
+  $("#open-volume").onclick = () => {
+    const panel = $("#volume-panel");
+    panel.hidden = !panel.hidden;
+    $("#open-volume").setAttribute("aria-expanded", !panel.hidden);
   };
+  // the how-to line has done its job once someone plays
+  $("#main canvas").addEventListener("pointerdown", () => {
+    $("#hint").classList.add("seen");
+    $("#volume-panel").hidden = true;
+    $("#open-volume").setAttribute("aria-expanded", false);
+  });
   document.querySelectorAll("[data-back]").forEach(b => (b.onclick = () => show("main")));
   $("#volume").value = settings.volume;
   $("#volume").oninput = e => { saveSettings({ volume: +e.target.value }); setVolume(settings.volume); };
 
   /* ---------- Settings ---------- */
-  const panel = $("#settings"), field = name => panel.querySelector(`[name=${name}]`);
+  const panel = $("#settings"), field = name => panel.querySelector("form").elements[name];
   const showPause = () => ($("#pause-value").textContent = `${(+field("pause").value).toFixed(1)} s`);
   $("#open-settings").onclick = () => {
-    for (const name of ["echo", "friction", "smooth"]) field(name).checked = settings[name];
-    field("pause").value = settings.pause;
-    field("minutes").value = settings.minutes;
-    field("style").value = settings.style;
-    field("moving").checked = settings.moving;
+    for (const name of ["echo", "friction", "smooth", "moving"]) field(name).checked = settings[name];
+    for (const name of ["pause", "minutes", "style"]) field(name).value = settings[name];
     showPause();
     panel.showModal();
   };
   field("pause").oninput = () => { showPause(); saveSettings({ pause: +field("pause").value }); };
-  field("style").onchange = () => saveSettings({ style: field("style").value });
+  panel.addEventListener("change", e => {
+    if (e.target.name === "style") saveSettings({ style: e.target.value });
+    if (e.target.name === "minutes") {
+      saveSettings({ minutes: +e.target.value });
+      if (melody.playing) setMelody(true);
+    }
+  });
   field("moving").onchange = () => {
     saveSettings({ moving: field("moving").checked });
     water.setMoving(settings.moving);
-  };
-  field("minutes").onchange = () => {
-    saveSettings({ minutes: +field("minutes").value });
-    if (melody.playing) setMelody(true);
   };
   for (const name of ["echo", "friction", "smooth"]) field(name).onchange = () => {
     saveSettings({ [name]: field(name).checked });
@@ -250,4 +329,6 @@ export function startUI(water) {
   });
 
   show("main");
+  // canvas text does not redraw by itself when the fonts arrive
+  document.fonts.ready.then(() => { if (screen === "collection") renderCollection(); });
 }

@@ -18,19 +18,21 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
     let best = { r: 0 };
     for (let cols = 1; cols <= n; cols++) {
       const rows = Math.ceil(n / cols);
-      const r = Math.min(width / cols, height / rows) * 0.42;
+      const r = Math.min(width / cols, height / (rows + 0.2)) * 0.43;
       if (r > best.r) best = { r, cols, rows };
     }
-    const r = Math.min(best.r, 130);
+    const r = Math.min(best.r, 145);
     const cellW = Math.min(width / best.cols, r / 0.38);
-    const cellH = Math.min(height / best.rows, r / 0.38);
+    const cellH = Math.min(height / (best.rows + (n > 1 ? 0.2 : 0)), r / 0.38);
     // sizes are relative to the biggest bowl shown, so big ones never overlap
     const biggest = n > 1 ? Math.max(...items.map(it => sizeOf(it.bowl))) : 1.25;
     items.forEach((it, i) => {
       const row = Math.floor(i / best.cols);
       const inRow = Math.min(best.cols, n - row * best.cols);
       it.x = width / 2 + (i % best.cols - (inRow - 1) / 2) * cellW;
-      it.y = top + height / 2 + (row - (best.rows - 1) / 2) * cellH;
+      // neighbours sit a little higher and lower, like bowls set down by hand
+      const stagger = n > 1 ? (i % best.cols % 2 ? 0.09 : -0.09) * cellH : 0;
+      it.y = top + height / 2 + (row - (best.rows - 1) / 2) * cellH + stagger;
       it.r = r * sizeOf(it.bowl) / biggest;
     });
   }
@@ -128,7 +130,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
       if (floating) drawWaterline(ctx, at);
       if (emit && Math.max(it.energy, glow) > 0.06) ripple(it, Math.max(it.energy, glow));
       drawBowl(ctx, it.bowl, at, { light: Math.min(1, it.glow + it.energy + glow), time: now / 1000,
-        mallet, key: keys ? String(i + 1) : "" });
+        mallet, name: floating, key: keys ? String(i + 1) : "" });
     });
   }
   requestAnimationFrame(frame);
@@ -141,6 +143,7 @@ export function createStage(canvas, getEngine, { keys = false, floating = false,
       items = bowls.map(bowl => ({ x: 0, y: 0, r: 0, energy: 0, glow: 0, auto: null, ...old.get(bowl.id), bowl, mallet: null }));
       old.forEach((it, id) => { if (!bowls.some(b => b.id === id)) stopRubbing(it); });
     },
+    strike(index) { if (items[index]) strikeItem(items[index], -0.8); },
     // show a hit or a circle that was started elsewhere
     animate(id, seconds) {
       const it = items.find(it => it.bowl.id === id);
