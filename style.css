@@ -1,13 +1,4 @@
-/* Fonts are stored with the app (SIL Open Font License), so it looks the same offline */
-@font-face { font-family:Newsreader; font-weight:200 800; font-display:swap; src:url(fonts/newsreader-latin.woff2) format("woff2");
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+2212; }
-@font-face { font-family:Newsreader; font-weight:200 800; font-display:swap; src:url(fonts/newsreader-latin-ext.woff2) format("woff2");
-  unicode-range:U+0100-024F,U+1E00-1EFF; }
-@font-face { font-family:Figtree; font-weight:300 900; font-display:swap; src:url(fonts/figtree-latin.woff2) format("woff2");
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+2212; }
-@font-face { font-family:Figtree; font-weight:300 900; font-display:swap; src:url(fonts/figtree-latin-ext.woff2) format("woff2");
-  unicode-range:U+0100-024F,U+1E00-1EFF; }
-
+/* System fonts only: nothing to download or license */
 :root {
   --deep:#05222b; --foam:#eef7f4; --mist:#a7c6c4; --brass:#e8bd78;
   --glass:rgba(9,45,55,.8); --edge:rgba(214,246,240,.14);
@@ -16,11 +7,11 @@
 * { box-sizing:border-box; }
 html { background:var(--deep); }     /* not on body, or it would cover the water */
 html, body { margin:0; height:100%; overflow:hidden; }
-body { color:var(--foam); font:400 15px/1.45 Figtree, system-ui, sans-serif; }
+body { color:var(--foam); font:400 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 #water { position:fixed; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none; }
 [hidden] { display:none !important; }
 
-h1, h2, h3 { margin:0; font-family:Newsreader, Georgia, serif; font-weight:400; line-height:1.15; }
+h1, h2, h3 { margin:0; font-family:ui-serif, Georgia, "Noto Serif", serif; font-weight:400; line-height:1.15; }
 h1 { font-size:clamp(22px, 6.6vw, 34px); }
 h2 { font-size:21px; margin:18px 0 10px; }
 h3 { font-size:21px; }
@@ -102,7 +93,7 @@ dt { font-size:12px; color:var(--mist); }
 dd { margin:0; font-weight:600; }
 
 #readout { display:flex; flex-direction:column; align-items:center; }
-#readout strong { font:300 46px/1 Newsreader, Georgia, serif; color:var(--foam); }
+#readout strong { font:300 46px/1 ui-serif, Georgia, "Noto Serif", serif; color:var(--foam); }
 #create canvas { flex:1; min-height:60px; width:100%; }
 #form { display:flex; flex-direction:column; gap:6px; width:100%; max-width:480px; margin:0 auto; padding:14px 16px; border-radius:28px; }
 #form > label { display:grid; grid-template-columns:74px 1fr; align-items:center; min-height:40px; }
@@ -167,3 +158,15 @@ legend { padding:0; margin-bottom:6px; color:var(--mist); font-size:13px; }
 }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 .chips label { white-space:nowrap; } #settings .chips label { padding:0 4px; }
+
+/* ---------- Recording ---------- */
+.corner { display:flex; gap:8px; }
+#record { pointer-events:auto; }
+#record i { width:16px; height:16px; border-radius:50%; background:#ff6b5e; }
+#record span:empty { display:none; }
+#record[aria-pressed="true"] { display:flex; gap:8px; width:auto; padding:0 14px; border-radius:23px; border-color:#ff6b5e; font-variant-numeric:tabular-nums; }
+#record[aria-pressed="true"] i { width:13px; height:13px; border-radius:3px; }
+#take h2 { margin:0 0 4px; }
+#take audio { width:100%; margin:12px 0; }
+#take label { display:block; margin-bottom:12px; color:var(--mist); font-size:13px; }
+#take input { margin-top:4px; color:var(--foam); font-size:15px; }

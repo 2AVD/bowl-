@@ -28,7 +28,10 @@
       <h1><button type="button" id="set-name" aria-label="Change set"><span></span><svg><use href="#i-down"/></svg></button></h1>
       <p id="set-story"></p>
     </div>
-    <a class="round" href="about.html" data-about aria-label="About the bowls and this app"><svg><use href="#i-info"/></svg></a>
+    <div class="corner">
+      <button type="button" id="record" class="round" aria-pressed="false" aria-label="Record"><i aria-hidden="true"></i><span></span></button>
+      <a class="round" href="about.html" data-about aria-label="About the bowls and this app"><svg><use href="#i-info"/></svg></a>
+    </div>
   </header>
   <canvas aria-label="Your singing bowls"></canvas>
   <footer>
@@ -98,6 +101,8 @@
 
 <dialog id="dialog" class="sheet"></dialog>
 
+<dialog id="take" class="sheet" aria-label="Your recording"></dialog>
+
 <dialog id="settings" class="sheet">
   <form method="dialog">
     <h2>Melody</h2>
@@ -121,7 +126,7 @@
     <label class="switch">Room echo <input type="checkbox" name="echo"></label>
     <label class="switch">Rubbing friction noise <input type="checkbox" name="friction"></label>
     <label class="switch">Smooth playback, less crackle <input type="checkbox" name="smooth"></label>
-    <p class="version">Version 7. <a href="about.html" data-about>About the bowls and this app</a></p>
+    <p class="version">Version 8. <a href="about.html" data-about>About the bowls and this app</a></p>
     <button class="primary">Done</button>
   </form>
 </dialog>

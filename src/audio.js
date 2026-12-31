@@ -18,6 +18,15 @@ export function getEngine() {
   return engine;
 }
 
+// A copy of the app's own sound for recording. No microphone is involved.
+export function tapSound() {
+  getEngine();
+  const destination = context.createMediaStreamDestination();
+  const source = engine.output;
+  source.connect(destination);
+  return { stream: destination.stream, close: () => source.disconnect(destination) };
+}
+
 export const setVolume = value => engine?.setVolume(value);
 
 // Echo, friction and buffer are fixed when audio starts, so start it afresh

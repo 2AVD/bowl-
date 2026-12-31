@@ -120,10 +120,10 @@ export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet =
   const withName = name && r > 46;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = `rgba(255,246,226,${0.8 + light * 0.2})`;
-  ctx.font = `400 ${Math.max(13, r * 0.27)}px Newsreader, serif`;
+  ctx.font = `400 ${Math.max(13, r * 0.27)}px ui-serif, Georgia, serif`;
   ctx.fillText(bowl.note, x, y - (withName ? r * 0.08 : 0));
   ctx.fillStyle = "rgba(255,246,226,0.62)";
-  ctx.font = `500 ${Math.max(10, r * 0.13)}px Figtree, sans-serif`;
+  ctx.font = `500 ${Math.max(10, r * 0.13)}px system-ui, sans-serif`;
   if (withName) ctx.fillText(bowl.name, x, y + r * 0.17, r * 1.2);
   if (key) ctx.fillText(key, x, y + r * (withName ? 0.38 : 0.28));
 }

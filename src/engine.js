@@ -259,6 +259,7 @@ export function createEngine(ctx, { seed = 1, reverb = true, friction: withFrict
   }
 
   return {
+    output: limiter,      // the finished sound, so it can also be recorded
     strike,
     rub,
     sing,

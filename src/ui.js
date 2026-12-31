@@ -4,7 +4,8 @@ import { METALS, pitchOf, centsOff, noteName, tuned } from "./physics.js";
 import { drawBowl, prepareCanvas, sizeOf } from "./draw.js";
 import { createStage } from "./stage.js";
 import { createMelody } from "./melody.js";
-import { getEngine, setVolume, restartAudio } from "./audio.js";
+import { getEngine, setVolume, restartAudio, tapSound } from "./audio.js";
+import { canRecord, startRecording, MAX_MINUTES } from "./recorder.js";
 import { settings, saveSettings } from "./settings.js";
 
 const $ = s => document.querySelector(s);
@@ -55,7 +56,7 @@ export function startUI(water) {
     melody.stop();
     clearInterval(clock);
     if (on) { getEngine(); melody.start(settings.minutes); clock = setInterval(melodyLabel, 500); }
-    keepAwake(on);
+    keepAwake(on || !!take);
     melodyLabel();
     $("#melody").setAttribute("aria-pressed", on);
   }
@@ -289,6 +290,74 @@ export function startUI(water) {
   $("#volume").value = settings.volume;
   $("#volume").oninput = e => { saveSettings({ volume: +e.target.value }); setVolume(settings.volume); };
 
+  /* ---------- Recording ---------- */
+  let take = null;                       // the recording in progress
+
+  const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+  function recordLabel() {
+    $("#record span").textContent = take ? clockText(take.recorder.seconds()) : "";
+    $("#record").setAttribute("aria-pressed", !!take);
+    $("#record").ariaLabel = take ? "Stop recording" : "Record";
+    if (take && take.recorder.seconds() >= MAX_MINUTES * 60) stopRecording();
+  }
+
+  function record() {
+    try {
+      const tap = tapSound();
+      take = { tap, recorder: startRecording(tap.stream), timer: setInterval(recordLabel, 500) };
+    } catch {
+      ask("This browser could not start a recording.", []);
+    }
+    keepAwake(true);
+    recordLabel();
+  }
+
+  async function stopRecording() {
+    if (!take) return;
+    const { recorder, tap, timer } = take;
+    take = null;
+    clearInterval(timer);
+    recordLabel();
+    keepAwake(melody.playing);
+    const result = await recorder.stop();
+    tap.close();
+    showTake(result);
+  }
+
+  function showTake({ blob, extension, seconds }) {
+    const dialog = $("#take");
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toLocaleString("sv").slice(0, 16).replace(":", ".");
+    const name = el("input", { type: "text", value: `Singing bowls ${stamp}`, maxLength: 60 });
+    const fileName = () => `${name.value.replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Singing bowls"}.${extension}`;
+    const player = el("audio", { controls: true, src: url, onplay: () => setMelody(false) });
+    const file = () => new File([blob], fileName(), { type: blob.type.split(";")[0] });
+    let saved = false;
+    const actions = [button("Download", () => {
+      el("a", { href: url, download: fileName() }).click();
+      saved = true;
+    }, { className: "primary" })];
+    if (navigator.canShare?.({ files: [file()] })) {
+      actions.push(button("Share", async () => {
+        try { await navigator.share({ files: [file()] }); saved = true; } catch { /* closed without sharing */ }
+      }));
+    }
+    const close = button("Close", () => {
+      if (!saved && !confirm("Close without saving this recording?")) return;
+      dialog.close();
+    });
+    dialog.replaceChildren(el("h2", { textContent: "Your recording" }),
+      el("p", { textContent: `${clockText(seconds)}, ${(blob.size / 1e6).toFixed(1)} MB` }),
+      player, el("label", {}, "File name", name), el("div", { className: "row" }, ...actions, close));
+    dialog.oncancel = e => e.preventDefault();      // Esc must not throw a recording away
+    dialog.onclose = () => { player.pause(); URL.revokeObjectURL(url); };
+    dialog.showModal();
+  }
+
+  $("#record").hidden = !canRecord();
+  $("#record").onclick = () => (take ? stopRecording() : record());
+
   /* ---------- Settings ---------- */
   const panel = $("#settings"), field = name => panel.querySelector("form").elements[name];
   const showPause = () => ($("#pause-value").textContent = `${(+field("pause").value).toFixed(1)} s`);
@@ -310,11 +379,12 @@ export function startUI(water) {
     saveSettings({ moving: field("moving").checked });
     water.setMoving(settings.moving);
   };
-  for (const name of ["echo", "friction", "smooth"]) field(name).onchange = () => {
+  for (const name of ["echo", "friction", "smooth"]) field(name).onchange = async () => {
     saveSettings({ [name]: field(name).checked });
     setMelody(false);
     stages.main.release();
     singing = null;
+    await stopRecording();            // finish the file before the sound is rebuilt
     restartAudio();
   };
 
@@ -325,10 +395,8 @@ export function startUI(water) {
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stages[screen]?.release();       // lift your finger; the melody plays on
-    else if (melody.playing) keepAwake(true);             // the screen lock is dropped when hidden
+    else if (melody.playing || take) keepAwake(true);             // the screen lock is dropped when hidden
   });
 
   show("main");
-  // canvas text does not redraw by itself when the fonts arrive
-  document.fonts.ready.then(() => { if (screen === "collection") renderCollection(); });
 }
