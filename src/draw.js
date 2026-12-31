@@ -73,7 +73,7 @@ function paintMetal(ctx, bowl, r, centre, dpr) {
   arc(hollow * 0.9, 0.35, 1.25, r * 0.03, "rgba(255,240,205,0.22)");
 }
 
-export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet = null, label = true, name = false, key = "" } = {}) {
+export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet = null, label = true, name = false, key = "", lobes = 4, shake = light } = {}) {
   const { hue } = bowl;
   const dpr = ctx.getTransform().a;
 
@@ -92,16 +92,7 @@ export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet =
     warm.addColorStop(0, `hsla(${hue},95%,68%,${light * 0.28})`);
     warm.addColorStop(1, `hsla(${hue},95%,68%,0)`);
     ctx.fillStyle = warm; circle(ctx, x, y, r * 0.8);
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = `hsla(${hue},90%,82%,${light * 0.45})`;
-    for (const k of [0.68, 0.52]) {
-      ctx.beginPath();
-      for (let a = 0; a <= 6.3; a += 0.08) {
-        const rr = r * k + Math.sin(a * 8 + time * 7) * light * r * 0.022;
-        ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      }
-      ctx.stroke();
-    }
+    waterInside(ctx, hue, x, y, r, shake, lobes, mallet ?? -Math.PI / 2, time);
   }
 
   if (mallet !== null) {                    // wooden striker resting on the rim
@@ -126,6 +117,33 @@ export function drawBowl(ctx, bowl, { x, y, r }, { light = 0, time = 0, mallet =
   ctx.font = `500 ${Math.max(10, r * 0.13)}px system-ui, sans-serif`;
   if (withName) ctx.fillText(bowl.name, x, y + r * 0.17, r * 1.2);
   if (key) ctx.fillText(key, x, y + r * (withName ? 0.38 : 0.28));
+}
+
+// The water in the bowl stands in a flower-like wave: the wall bends in and out, so some
+// places move a lot and others stay still. Rubbed hard, drops leap from the moving places.
+function waterInside(ctx, hue, x, y, r, shake, lobes, turn, time) {
+  const beat = 0.6 + 0.4 * Math.cos(time * 11);      // never quite flat, so the shape stays readable
+  for (const [k, height, alpha] of [[0.67, 0.11, 0.75], [0.52, 0.075, 0.5], [0.37, 0.045, 0.3]]) {
+    for (const [sign, light, width] of [[1, 86, 1.4], [-1, 6, 2.4]]) {    // crest, then its shadow
+      ctx.lineWidth = width;
+      ctx.strokeStyle = `hsla(${sign > 0 ? hue : 190},70%,${light}%,${Math.min(1, shake) * alpha})`;
+      ctx.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const a = i / 96 * Math.PI * 2;
+        const rr = r * (k + sign * height * shake * beat * Math.cos(lobes * (a - turn))) - (sign < 0 ? 2 : 0);
+        ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      ctx.stroke();
+    }
+  }
+  if (shake < 0.35) return;
+  for (let i = 0; i < lobes * 3; i++) {
+    const life = (time * 1.7 + i * 0.618) % 1;
+    const a = turn + (i % lobes) * Math.PI * 2 / lobes + Math.sin(i * 12.9) * 0.18;
+    const far = r * (0.68 - life * 0.3);
+    ctx.fillStyle = `rgba(225,250,250,${(1 - life) * (shake - 0.35) * 3})`;
+    circle(ctx, x + Math.cos(a) * far, y + Math.sin(a) * far, r * 0.03 * (1 + Math.sin(life * Math.PI)));
+  }
 }
 
 // Waves on the water around a sounding bowl: a light crest with a dark trough behind. age runs 0..1

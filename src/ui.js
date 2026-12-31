@@ -18,7 +18,7 @@ const button = (text, onclick, props = {}) => el("button", { type: "button", tex
 
 export function startUI(water) {
   const stages = {
-    main: createStage($("#main canvas"), getEngine, { keys: matchMedia("(pointer: fine)").matches, floating: true,
+    main: createStage($("#main canvas"), getEngine, { keys: matchMedia("(pointer: fine)").matches, floating: true, water,
       inset: () => [$("#main header").offsetHeight, $("#main footer").offsetHeight] }),
     collection: createStage($("#detail-canvas"), getEngine),
     create: createStage($("#create canvas"), getEngine),
